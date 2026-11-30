@@ -12,6 +12,8 @@ _footer: ""
 ## Programmiertechnik I
 # Lecture 18: Algebra
 
+Mathematics as a domain: algebraic structures from semigroup to field, expressed as type classes with laws in Scala and Spire.
+
 ---
 
 <!-- _class: inhalt -->
@@ -379,7 +381,7 @@ th, td { padding: 3px 10px; }
 |---|---|---|---|
 | `Int` | `+` | `0` | `2 + 3 = 5`, `0 + 7 = 7` |
 | `Int` | `*` | `1` | `2 * 3 = 6`, `1 * 7 = 7` |
-| `String` | `++` | `""` | `"ab" ++ "c" = "abc"`, `"" ++ "x" = "x"` |
+| `String` | `+` | `""` | `"ab" + "c" = "abc"`, `"" + "x" = "x"` |
 | `List[A]` | `++` | `Nil` | `List(1) ++ List(2, 3) = List(1, 2, 3)`, `Nil ++ List(4) = List(4)` |
 | `Boolean` | `&&` | `true` | `true && false = false`, `true && b = b` |
 | colors | mix | black | red mix blue = `RGB(255,0,255)`; `RGB(200,0,0)` mix `RGB(100,0,0)` = `RGB(255,0,0)` (clamped); black mix c = c |
@@ -401,6 +403,8 @@ th, td { padding: 3px 10px; }
   `empty |+| a  ==  a  ==  a |+| empty`
 
 - **Commutative** (`CMonoid`): additionally `a |+| b == b |+| a`
+  - examples: $\{\mathbb{N}, +\}$, $\{\mathbb{Z}, +\}$, $\{\mathbb{Q}, +\}$, $\{\mathbb{R}, +\}$
+  - $\{\mathbb{Z}, +\}$, $\{\mathbb{Q}, +\}$, $\{\mathbb{R}, +\}$ are even abelian groups; $\{\mathbb{N}, +\}$ is **not** a group: $-n \notin \mathbb{N}$
 - Associativity is what allows us to **split** work: sum the halves in parallel, then combine
 
 ---
@@ -412,14 +416,16 @@ th, td { padding: 3px 10px; }
   `a |+| a.inverse  ==  empty`
 
 - `Int` with `+` is a group: inverse of `a` is `-a`
-- `String` with `++` is **not** a group: there is no "anti-string"
+- `String` with `+` is **not** a group: there is no "anti-string"
 - **Abelian group** (`AbGroup`): a commutative group
   - named after Niels Henrik Abel
+  - examples: $\{\mathbb{Z}, +\}$, $\{\mathbb{Q}, +\}$, $\{\mathbb{R}, +\}$
+  - $\{\mathbb{N}, +\}$ is **not** a group: $-n \notin \mathbb{N}$ – only a commutative monoid
 - Groups allow **undo**: every step can be reversed
 
 ---
 
-# Two Operations: Rings and Fields
+# Two Operations: Rings and Fields (Körper)
 
 - Numbers have **two** operations: `+` and `*`
 - **Semiring**: `+` is a commutative monoid, `*` is a semigroup, `*` distributes over `+`
@@ -633,6 +639,7 @@ trait Monoid[A] extends Semigroup[A]:
 trait AdditiveMonoid[A] extends AdditiveSemigroup[A]:
   def zero: A
   def plus(x: A, y: A): A
+  extension (x: A) def +(y: A): A = plus(x, y)   // x + y
 ```
 
 - `Int` knows nothing about `Monoid` – the instance is defined **outside** of `Int`

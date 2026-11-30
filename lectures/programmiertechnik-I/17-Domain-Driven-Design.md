@@ -12,6 +12,8 @@ _footer: ""
 ## Programmiertechnik I
 # Lecture 17: Domain-Driven Design
 
+Modelling a domain in code: classes, case classes, traits and type classes, Evans' building blocks and generic types.
+
 ---
 
 <!-- _class: inhalt -->
