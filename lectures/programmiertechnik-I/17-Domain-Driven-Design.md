@@ -56,13 +56,16 @@ pre { font-size: 20px; }
 
 # Class
 
-A **class** is a blueprint for objects: it bundles data (fields) and behaviour (methods). Every object created from a class has its own identity, so two objects with the same field values are still two different objects. Fields declared with `val` cannot change, fields declared with `var` can.
+A **class** is a blueprint for objects: it bundles data (fields) and behaviour (methods). Every object created from a class has its own identity, so two objects with the same field values are still two different objects. Fields declared with `val` cannot change, fields declared with `var` can. The parameter list after the class name is the **primary constructor**; every statement in the class body that is not a `val`, `var` or `def` also belongs to it and runs when an object is created. An **auxiliary constructor** `def this(...)` must call another constructor (`this(...)`) as its first statement.
 
 ```scala
 class Member(val id: Int, var name: String):
+  println(s"new member $id")              // part of the primary constructor
+  def this(name: String) = this(0, name)  // auxiliary constructor
   def greet: String = s"Hello, $name"
 
-val ada = Member(1, "Ada Lovelace")
+val ada = Member(1, "Ada Lovelace")     // prints: new member 1
+val guest = Member("Guest")             // auxiliary: id = 0
 ada.name = "Ada King"                   // var: may change
 ada.greet                               // Hello, Ada King
 Member(1, "Ada Lovelace") == Member(1, "Ada Lovelace") // false
@@ -126,23 +129,58 @@ pre { font-size: 20px; }
 
 # Type Class
 
-A **type class** is a trait with a type parameter. It describes an ability that a type *can have* without changing the type itself. A `given` instance provides the ability for one concrete type; a `using` parameter asks the compiler to pass in the matching instance; an `extension` makes it read like a method.
+A **type class** is a class or trait with a type parameter. It describes an ability that a type *can have* without changing the type itself. Type parameters are already familiar from `List[A]` and `Array[A]`.
 
 ```scala
-trait Show[A]:
+trait Show[A]:                           // type class: "values of A can be shown"
   def show(a: A): String
 
-given Show[Book] with
+object BookShow extends Show[Book]:      // the ability for one concrete type
   def show(b: Book) = s"${b.title} (ISBN ${b.isbn})"
 
-def printAll[A](xs: List[A])(using s: Show[A]): Unit =
-  xs.foreach(x => println(s.show(x)))
+case class Shelf[A](items: List[A])      // a case class with a type parameter
 
-extension [A](a: A)(using s: Show[A])
+val books: List[Book]    = List(ddd)          // A = Book
+val isbns: Array[String] = Array(ddd.isbn)    // A = String
+val shelf: Shelf[Book]   = Shelf(books)
+
+shelf.items.map(BookShow.show)
+// List(Domain-Driven Design (ISBN 9780321125217))
+```
+
+---
+
+<style scoped>
+section { font-size: 19px; padding-top: 30px; }
+ul { margin: 0 0 8px 0; }
+pre { font-size: 18px; }
+</style>
+
+# `given`, `using` and `extension`
+
+- `given` provides an instance of **any** trait – not only of a type class
+- `using` asks the compiler to pass in that instance (a context parameter)
+- `extension` adds methods to **any** type – with or without `using`
+- A `given` can itself need a `using`: from `Show[A]` the compiler builds `Show[List[A]]`
+
+```scala
+trait Clock:                                   // a plain trait, no type parameter
+  def today: LocalDate
+given Clock with
+  def today = LocalDate.now()
+def dueDate(using c: Clock): LocalDate = c.today.plusDays(28)
+
+extension (b: Book)                            // no type class involved
+  def isbnPrefix: String = b.isbn.take(3)
+extension [A](a: A)(using s: Show[A])          // with a type class
   def shown: String = s.show(a)
 
-printAll(List(ddd))  // Domain-Driven Design (ISBN 9780321125217)
-ddd.shown            // Domain-Driven Design (ISBN 9780321125217)
+given Show[Dvd] with
+  def show(d: Dvd) = s"DVD: ${d.title}"
+given [A](using s: Show[A]): Show[List[A]] with
+  def show(xs: List[A]) = xs.map(s.show).mkString(", ")
+
+List(Dvd("Metropolis"), Dvd("Alien")).shown    // DVD: Metropolis, DVD: Alien
 ```
 
 ---
@@ -280,72 +318,16 @@ Member(1, "Ada Byron") == Member(1, "Ada Lovelace")   // true
 class LoanDesk:
   private var loans = Map.empty[Isbn, Loan]
 
-  def lend(item: Item, m: Member): Try[Loan] = Try {
-    if loans.contains(item.isbn) then throw AlreadyOnLoan(item.title)
-    val l = Loan(item, m, days = item.loanDays)
-    loans = loans + (item.isbn -> l)
-    l
-  }
+  def lend(item: Item, m: Member): Try[Loan] =
+    if loans.contains(item.isbn) then Failure(AlreadyOnLoan(item.title))
+    else
+      val l = Loan(item, m, days = item.loanDays)
+      loans = loans + (item.isbn -> l)
+      Success(l)
 ```
 
 - Nobody outside may change `loans` directly – it is `private`
 - Evans, Chapter 6 "The Life Cycle of a Domain Object": AGGREGATES, FACTORIES, REPOSITORIES
-
----
-
-<style scoped>
-section { font-size: 19px; padding-top: 30px; }
-p { margin: 0 0 10px 0; line-height: 1.35; }
-pre { font-size: 20px; }
-</style>
-
-# The Loan Rule with `Try`
-
-`scala.util.Try` runs a block and catches any exception it throws: a normal result becomes `Success(value)`, an exception becomes `Failure(exception)`. Here the rule is broken by throwing our own exception `AlreadyOnLoan`.
-
-```scala
-import scala.util.{Try, Success, Failure}
-
-class AlreadyOnLoan(title: String)
-    extends IllegalStateException(s"$title is already on loan")
-
-class LoanDesk:
-  private var loans = Map.empty[Isbn, Loan]
-
-  def lend(item: Item, m: Member): Try[Loan] = Try {
-    if loans.contains(item.isbn) then throw AlreadyOnLoan(item.title)
-    val l = Loan(item, m, days = item.loanDays)
-    loans = loans + (item.isbn -> l)
-    l
-  }
-```
-
----
-
-<style scoped>
-section { font-size: 19px; padding-top: 30px; }
-p { margin: 0 0 10px 0; line-height: 1.35; }
-pre { font-size: 20px; }
-</style>
-
-# `Success` and `Failure`
-
-A `Try[Loan]` is a value: pattern matching tells `Success` from `Failure`, `map` works on the success, and `getOrElse` or `recover` supply a fallback. As in Lecture 15, the error is always a `Throwable` – here our `AlreadyOnLoan`.
-
-```scala
-def describeLoan(t: Try[Loan]): String = t match
-  case Success(loan) => s"lent to ${loan.member.name}"
-  case Failure(e)    => s"refused: ${e.getMessage}"
-
-val desk = LoanDesk()
-describeLoan(desk.lend(ddd, ada))   // lent to Ada Lovelace
-val again = desk.lend(ddd, ada2)
-// Failure(pr1.ddd.AlreadyOnLoan: Domain-Driven Design is already on loan)
-describeLoan(again)  // refused: Domain-Driven Design is already on loan
-
-again.map(_.days).getOrElse(0)                         // 0
-again.map(_.days).recover { case _: AlreadyOnLoan => 0 }  // Success(0)
-```
 
 ---
 
@@ -611,53 +593,6 @@ describe(ddd)                  // Domain-Driven Design (Science)
 
 ---
 
-# `derives`: the Counterpart of `extends`
-
-```scala
-import scala.language.strictEquality
-
-enum Genre derives CanEqual:
-  case Novel, Science, Children
-
-case class Isbn(value: String) derives CanEqual
-
-Genre.Novel == Genre.Science                     // false
-Isbn("9780321125217") == Isbn("9780321125217")   // true
-Genre.Novel == Isbn("9780321125217")             // compile error
-```
-
-- `extends`: the type **is a** … and **inherits** its members
-- `derives`: the compiler **writes the `given` for you** – an instance of the type class `CanEqual`
-- `CanEqual`: with `strictEquality`, `==` only compiles for types that allow it
-
----
-
-# What `derives` Replaces
-
-The `given`, written by hand:
-
-```scala
-enum Format:
-  case Paper, Ebook
-object Format:
-  given CanEqual[Format, Format] = CanEqual.derived
-```
-
-The same, written by the compiler with `derives`:
-
-```scala
-enum Format derives CanEqual:
-  case Paper, Ebook
-
-case class Book(title: String, isbn: Isbn, genre: Genre)
-    derives CanEqual, ReadWriter
-```
-
-- Several type classes at once; `ReadWriter` (uPickle) turns a `Book` into JSON – Lecture 19
-- `write(ddd)` → `{"title":"Domain-Driven Design",…,"genre":"Science"}`
-
----
-
 <!-- _class: kapitel -->
 
 ## 6
@@ -706,28 +641,6 @@ members.find(1).map(_.name)         // Some(Ada Lovelace)
 
 ---
 
-# Upper Bounds: `T <: Item`
-
-- Sometimes a generic type must be **some kind of** item
-
-```scala
-def longest[T <: Item](items: List[T]): Option[T] =
-  items.maxByOption(_.loanDays)
-
-case class Shelf[+T <: Item](label: String, items: List[T]):
-  def titles: List[String] = items.map(_.title)
-```
-
-```scala
-longest(List(ddd, film)).map(_.title)   // Some(Domain-Driven Design)
-val shelf: Shelf[Item] = Shelf[Book]("SE", List(ddd))
-```
-
-- `T <: Item`: we may call `loanDays` and `title` on `T`
-- `+T` (covariance): a shelf of books **is a** shelf of items
-
----
-
 # Generics in Java
 
 ```java
@@ -742,7 +655,6 @@ r.save(new Isbn("978"), b);
 ```
 
 - `<K, T>` instead of `[K, T]`
-- Upper bound: `<T extends Item>`
 - Variance in Java at the use site: `List<? extends Item>`
 - `record Isbn(String value)` – Java's value object (since Java 16)
 
