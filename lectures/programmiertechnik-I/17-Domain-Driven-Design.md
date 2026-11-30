@@ -24,6 +24,7 @@ section { font-size: 19px; }
 
 In this lecture you will learn
 
+- the core Scala concepts **class**, **case class**, **trait** and **type class**
 - why software should contain a **model of the domain**
 - the **ubiquitous language** and the idea of a model in code
 - Evans' building blocks: entities, value objects, aggregates, bounded contexts
@@ -34,12 +35,121 @@ In this lecture you will learn
 Supporting literature:
 
 - Eric Evans, *Domain-Driven Design: Tackling Complexity in the Heart of Software*, Addison-Wesley, 2003
+- Learn Scala 3 the Fast Way, chapters 61–66
 
 ---
 
 <!-- _class: kapitel -->
 
 ## 1
+# Scala Concepts
+
+Class, case class, trait and type class
+
+---
+
+<style scoped>
+section { font-size: 19px; padding-top: 30px; }
+p { margin: 0 0 10px 0; line-height: 1.35; }
+pre { font-size: 20px; }
+</style>
+
+# Class
+
+A **class** is a blueprint for objects: it bundles data (fields) and behaviour (methods). Every object created from a class has its own identity, so two objects with the same field values are still two different objects. Fields declared with `val` cannot change, fields declared with `var` can.
+
+```scala
+class Member(val id: Int, var name: String):
+  def greet: String = s"Hello, $name"
+
+val ada = Member(1, "Ada Lovelace")
+ada.name = "Ada King"                   // var: may change
+ada.greet                               // Hello, Ada King
+Member(1, "Ada Lovelace") == Member(1, "Ada Lovelace") // false
+```
+
+---
+
+<style scoped>
+section { font-size: 19px; padding-top: 30px; }
+p { margin: 0 0 10px 0; line-height: 1.35; }
+pre { font-size: 20px; }
+</style>
+
+# Case Class
+
+A **case class** is a class for immutable data. The compiler generates equality by value, a readable `toString`, a `copy` method and support for pattern matching. Two case-class values with the same fields are equal.
+
+```scala
+case class Book(title: String, isbn: String)
+
+val ddd = Book("Domain-Driven Design", "9780321125217")
+ddd == Book("Domain-Driven Design", "9780321125217") // true
+ddd.copy(title = "DDD")        // Book(DDD,9780321125217)
+
+ddd match
+  case Book(t, _) => t         // Domain-Driven Design
+```
+
+---
+
+<style scoped>
+section { font-size: 19px; padding-top: 30px; }
+p { margin: 0 0 10px 0; line-height: 1.35; }
+pre { font-size: 20px; }
+</style>
+
+# Trait
+
+A **trait** describes an ability that several classes can share. It may declare abstract members (without a body) and define concrete ones. A class extends at most one class, but can mix in any number of traits; a trait alone cannot be instantiated while it has abstract members.
+
+```scala
+trait Describable:
+  def title: String                      // abstract
+  def describe: String = s"«$title»"     // concrete
+
+case class Book(title: String, isbn: String)
+    extends Describable
+case class Dvd(title: String) extends Describable
+
+List(ddd, Dvd("Metropolis")).map(_.describe)
+// List(«Domain-Driven Design», «Metropolis»)
+```
+
+---
+
+<style scoped>
+section { font-size: 19px; padding-top: 30px; }
+p { margin: 0 0 10px 0; line-height: 1.35; }
+pre { font-size: 20px; }
+</style>
+
+# Type Class
+
+A **type class** is a trait with a type parameter. It describes an ability that a type *can have* without changing the type itself. A `given` instance provides the ability for one concrete type; a `using` parameter asks the compiler to pass in the matching instance; an `extension` makes it read like a method.
+
+```scala
+trait Show[A]:
+  def show(a: A): String
+
+given Show[Book] with
+  def show(b: Book) = s"${b.title} (ISBN ${b.isbn})"
+
+def printAll[A](xs: List[A])(using s: Show[A]): Unit =
+  xs.foreach(x => println(s.show(x)))
+
+extension [A](a: A)(using s: Show[A])
+  def shown: String = s.show(a)
+
+printAll(List(ddd))  // Domain-Driven Design (ISBN 9780321125217)
+ddd.shown            // Domain-Driven Design (ISBN 9780321125217)
+```
+
+---
+
+<!-- _class: kapitel -->
+
+## 2
 # Modelling a Domain
 
 Software is a model of a piece of the world
@@ -81,7 +191,7 @@ Software is a model of a piece of the world
 
 | Librarian says | Code says |
 |---|---|
-| "A member borrows a book" | `desk.lend(book, member)` |
+| "The library lends a book to a member." | `desk.lend(book, member)` |
 | "The loan period is 28 days" | `def loanDays = 28` |
 | "A DVD is a kind of item" | `class Dvd extends Item` |
 | "Magazines can be reserved" | `class Magazine ... with Reservable` |
@@ -105,12 +215,17 @@ We will model this domain step by step with Scala 3.
 
 <!-- _class: kapitel -->
 
-## 2
+## 3
 # Building Blocks
 
 Evans' vocabulary for a model in code
 
 ---
+
+<style scoped>
+section { padding-top: 24px; }
+p { font-size: 20px; margin-top: 8px; }
+</style>
 
 # Value Objects
 
@@ -131,12 +246,14 @@ Isbn("9780321125217") == Isbn("9780321125217")   // true
 
 - Use them instead of raw `String` and `Long`: the type says what it is
 
+A `case class` is the normal case: a value object usually has attributes, and it needs structural `equals` and `hashCode`, which a case class generates. A `case object` only works when there is no state, i.e. for a constant value.
+
 ---
 
 # Entities
 
 - Have an **identity** that stays the same while their data changes
-- Ann marries and changes her name – she is still the same member
+- Ada marries and changes her name – she is still the same member
 
 ```scala
 class Member(val id: Int, var name: String):
@@ -145,7 +262,7 @@ class Member(val id: Int, var name: String):
     case _         => false
   override def hashCode = id.hashCode
 
-Member(1, "Ann") == Member(1, "Ann B.")   // true
+Member(1, "Ada Byron") == Member(1, "Ada Lovelace")   // true
 ```
 
 - Equality is based on the **id**, not on all fields
@@ -163,16 +280,72 @@ Member(1, "Ann") == Member(1, "Ann B.")   // true
 class LoanDesk:
   private var loans = Map.empty[Isbn, Loan]
 
-  def lend(item: Item, m: Member): Either[String, Loan] =
-    if loans.contains(item.isbn) then Left(s"${item.title} is already on loan")
-    else
-      val l = Loan(item, m, days = item.loanDays)
-      loans = loans + (item.isbn -> l)
-      Right(l)
+  def lend(item: Item, m: Member): Try[Loan] = Try {
+    if loans.contains(item.isbn) then throw AlreadyOnLoan(item.title)
+    val l = Loan(item, m, days = item.loanDays)
+    loans = loans + (item.isbn -> l)
+    l
+  }
 ```
 
 - Nobody outside may change `loans` directly – it is `private`
 - Evans, Chapter 6 "The Life Cycle of a Domain Object": AGGREGATES, FACTORIES, REPOSITORIES
+
+---
+
+<style scoped>
+section { font-size: 19px; padding-top: 30px; }
+p { margin: 0 0 10px 0; line-height: 1.35; }
+pre { font-size: 20px; }
+</style>
+
+# The Loan Rule with `Try`
+
+`scala.util.Try` runs a block and catches any exception it throws: a normal result becomes `Success(value)`, an exception becomes `Failure(exception)`. Here the rule is broken by throwing our own exception `AlreadyOnLoan`.
+
+```scala
+import scala.util.{Try, Success, Failure}
+
+class AlreadyOnLoan(title: String)
+    extends IllegalStateException(s"$title is already on loan")
+
+class LoanDesk:
+  private var loans = Map.empty[Isbn, Loan]
+
+  def lend(item: Item, m: Member): Try[Loan] = Try {
+    if loans.contains(item.isbn) then throw AlreadyOnLoan(item.title)
+    val l = Loan(item, m, days = item.loanDays)
+    loans = loans + (item.isbn -> l)
+    l
+  }
+```
+
+---
+
+<style scoped>
+section { font-size: 19px; padding-top: 30px; }
+p { margin: 0 0 10px 0; line-height: 1.35; }
+pre { font-size: 20px; }
+</style>
+
+# `Success` and `Failure`
+
+A `Try[Loan]` is a value: pattern matching tells `Success` from `Failure`, `map` works on the success, and `getOrElse` or `recover` supply a fallback. As in Lecture 15, the error is always a `Throwable` – here our `AlreadyOnLoan`.
+
+```scala
+def describeLoan(t: Try[Loan]): String = t match
+  case Success(loan) => s"lent to ${loan.member.name}"
+  case Failure(e)    => s"refused: ${e.getMessage}"
+
+val desk = LoanDesk()
+describeLoan(desk.lend(ddd, ada))   // lent to Ada Lovelace
+val again = desk.lend(ddd, ada2)
+// Failure(pr1.ddd.AlreadyOnLoan: Domain-Driven Design is already on loan)
+describeLoan(again)  // refused: Domain-Driven Design is already on loan
+
+again.map(_.days).getOrElse(0)                         // 0
+again.map(_.days).recover { case _: AlreadyOnLoan => 0 }  // Success(0)
+```
 
 ---
 
@@ -190,7 +363,7 @@ class LoanDesk:
 
 <!-- _class: kapitel -->
 
-## 3
+## 4
 # Inheritance
 
 "A DVD is a kind of item"
@@ -199,7 +372,6 @@ class LoanDesk:
 
 <style scoped>
 section { font-size: 20px; }
-pre { font-size: 15px; }
 </style>
 
 # Inheritance: Is-A in the Domain
@@ -207,7 +379,7 @@ pre { font-size: 15px; }
 - The domain experts say: *books, DVDs and magazines are items*
 - Common data and behaviour go into an `abstract` **superclass** – there are no "plain" items
 
-<div class="columns" style="grid-template-columns: 1fr 1fr; gap: 16px;">
+<div class="columns" style="grid-template-columns: 1fr 1fr; gap: 16px; align-items: start;">
 <div markdown="1">
 
 Scala
@@ -232,13 +404,18 @@ Java
 
 ```java
 abstract class Item {
-  protected final String title;
-  Item(String title) { this.title = title; }
+  final String title; final Isbn isbn;
+  Item(String title, Isbn isbn) {
+    this.title = title; this.isbn = isbn; }
   abstract int loanDays();
+  String describe() {
+    return title + " (" + loanDays() + " days)"; }
 }
 
 class Book extends Item {
-  Book(String title) { super(title); }
+  final String author;
+  Book(String title, Isbn isbn, String author) {
+    super(title, isbn); this.author = author; }
   int loanDays() { return 28; }
 }
 ```
@@ -307,7 +484,7 @@ def label(s: LoanState): String = s match
 
 <!-- _class: kapitel -->
 
-## 4
+## 5
 # Interfaces and Traits
 
 "Magazines can be reserved"
@@ -344,8 +521,8 @@ class Magazine(title: String, isbn: Isbn)
 
 ```scala
 val mag = Magazine("c't", Isbn("9771234567003"))
-mag.reserve(ann)
-mag.nextInLine.map(_.name)   // Some(Ann)
+mag.reserve(ada)
+mag.nextInLine.map(_.name)   // Some(Ada Lovelace)
 mag.feeFor(14)               // Money(280)
 ```
 
@@ -483,7 +660,7 @@ case class Book(title: String, isbn: Isbn, genre: Genre)
 
 <!-- _class: kapitel -->
 
-## 5
+## 6
 # Generic Types
 
 One repository for all kinds of things
@@ -519,12 +696,12 @@ val members = InMemoryRepository[Int, Member]()
 items.save(ddd.isbn, ddd)
 items.find(ddd.isbn).map(_.title)   // Some(Domain-Driven Design)
 
-members.save(1, ann)
-members.find(1).map(_.name)         // Some(Ann)
+members.save(1, ada)
+members.find(1).map(_.name)         // Some(Ada Lovelace)
 ```
 
 - `K` and `T` are **type parameters**, filled in at use
-- The compiler checks: `items.save(1, ann)` does **not** compile
+- The compiler checks: `items.save(1, ada)` does **not** compile
 - Value objects as keys (`Isbn`) instead of `String` – no mix-ups
 
 ---
@@ -573,7 +750,7 @@ r.save(new Isbn("978"), b);
 
 <!-- _class: kapitel -->
 
-## 6
+## 7
 # Named and Default Parameters
 
 Calls that read like the domain
@@ -589,7 +766,7 @@ pre { font-size: 17px; }
 - What does this mean? Which number is the loan period, what is `true`?
 
 ```scala
-Loan(ddd, ann, 28, 0, true)
+Loan(ddd, ada, 28, 0, true)
 ```
 
 - Better: give the parameters **defaults** that document the domain rules
@@ -598,7 +775,7 @@ Loan(ddd, ann, 28, 0, true)
 case class Loan(item: Item, member: Member,
                 days: Int = 28, renewals: Int = 0, express: Boolean = false)
 
-Loan(ddd, ann)   // days = 28, renewals = 0, express = false
+Loan(ddd, ada)   // days = 28, renewals = 0, express = false
 ```
 
 - The **usual** case needs no extra arguments: a standard loan is 28 days
@@ -608,13 +785,13 @@ Loan(ddd, ann)   // days = 28, renewals = 0, express = false
 # Named Arguments
 
 ```scala
-Loan(ddd, ann, express = true)
-Loan(member = ann, item = film, days = 7)
+Loan(ddd, ada, express = true)
+Loan(member = ada, item = film, days = 7)
 ```
 
 - Only state what **differs** from the default
 - The order of named arguments does not matter
-- Code reads like the ubiquitous language: *"a loan of the film to Ann for 7 days"*
+- Code reads like the ubiquitous language: *"a loan of the film to Ada for 7 days"*
 - Case classes get `copy` with named arguments for free:
 
 ```scala
@@ -625,14 +802,14 @@ val renewed = loan.copy(renewals = loan.renewals + 1)
 
 # Java: No Named Parameters
 
-- Java has neither named nor default parameters
+- Java has no named and no default parameters
 - Work-arounds:
   - **overloading**: many constructors `Loan(item, member)`, `Loan(item, member, days)`, ...
   - **builder pattern**:
 
 ```java
 Loan loan = Loan.builder()
-    .item(film).member(ann)
+    .item(film).member(ada)
     .days(7).express(true)
     .build();
 ```
@@ -643,7 +820,7 @@ Loan loan = Loan.builder()
 
 <!-- _class: kapitel -->
 
-## 7
+## 8
 # Variable Number of Parameters
 
 "A catalog contains items"
@@ -722,15 +899,15 @@ count();       // 0
 
 ```scala
 val desk = LoanDesk()
-desk.lend(ddd, ann)
-// Right(Loan(Book,Member,28,0,false))
-desk.lend(ddd, ann2)
-// Left(Domain-Driven Design is already on loan)
+desk.lend(ddd, ada)
+// Success(Loan(Book,Member,28,0,false))
+desk.lend(ddd, ada2)
+// Failure(pr1.ddd.AlreadyOnLoan: Domain-Driven Design is already on loan)
 desk.openLoans   // 1
 ```
 
 - The rule *"lent only once"* is enforced in **one** place
-- Errors are values (`Either`) – see Lecture 15
+- Errors are values (`Try`) – see Lecture 15
 - Every name comes from the librarian's language
 
 ---
@@ -755,13 +932,115 @@ section { font-size: 20px; }
 
 ---
 
+<!-- _class: inhalt -->
+
+<style scoped>
+section { font-size: 20px; }
+p { margin: 0.45em 0; }
+</style>
+
+# Task: The University Library
+
+At our university library (Hochschulbibliothek) everyone who borrows is a **member**: students such as Ada Lovelace, identified by a library card and a matriculation number, and staff, who may keep a book longer – 90 days instead of 28. The library owns **books**, each identified by its **ISBN**, and often several **copies** of the same book, each with its own barcode.
+
+A **loan** records which copy went to which member, its loan date and its due date; a late return costs a fee. A copy can only be borrowed by one member at a time – whoever asks for a copy that is already out is refused with `AlreadyOnLoan`. If the copy is on loan, a member can place a **reservation** for the book. When a copy comes back, it does not go back to the shelf but is held for the first reservation in the queue, and only that member may borrow it.
+
+Loans and returns are processed by the **library staff** (librarians) at the circulation desk. Some items are never lent at all: books in a **course reserve** (Semesterapparat), set aside by a lecturer for a course, and **reading-room-only** items such as reference works, which can be used only inside the library.
+
+---
+
 <!-- _class: aufgabe -->
+
+<style scoped>
+section { font-size: 18px; }
+ul { margin: 0.1em 0; }
+li { margin: 0; }
+p { margin: 0.3em 0; }
+</style>
 
 # Task
 
-(Task to fill)
+**1. CodeTask:** keep working on the exercises for this lecture.
+- Reading: Learn Scala 3, Chapters 61–66
 
-- Reading: Learn Scala 3, Chapters 56–57, 61–66 and 69–75
+**2. Model the university library** from the previous slide in Scala (Mill):
+- a **trait** `Member` for `Student` and `Staff`; **entities** `Member`, `Copy`, `Librarian`
+- **case classes** as value objects: `Isbn`, `Book`, `Money`, `Loan` (with `dueDate`), `Reservation`
+- an **aggregate root** `Circulation` for loans, returns and the reservation queue
+- `Option` and `Try` with custom exceptions `AlreadyOnLoan` and `NotLendable`
+- a **type class** `Show[A]` with a `given` instance
+
+Mark each class's DDD role in a comment. A `@main`: Ada Lovelace borrows a copy (`Success`), a second member is refused (`Failure`) and reserves it.
+
+---
+
+<!-- _class: inhalt -->
+
+<style scoped>
+section { font-size: 18px; }
+pre { font-size: 14.5px; margin: 0; }
+.columns { gap: 1rem; align-items: start; }
+</style>
+
+# Task: Hints
+
+A possible skeleton – signatures only, the bodies are up to you:
+
+<div class="columns">
+<div>
+
+```scala
+// value objects
+case class Isbn(value: String)
+case class MatriculationNumber(value: Int)
+case class Money(cents: Long):
+  def +(o: Money): Money
+enum Shelving:
+  case Lending, CourseReserve, ReadingRoom
+case class Book(isbn: Isbn, title: String,
+                shelving: Shelving)
+// entities: equal by id
+class Copy(val barcode: String, val book: Book)
+trait Member:
+  def id: CardId; def name: String
+  def loanDays: Int
+  override def equals(that: Any): Boolean
+class Student(val id: CardId, val name: String,
+    val matNo: MatriculationNumber) extends Member
+class Staff(val id: CardId, val name: String)
+    extends Member              // longer loanDays
+class Librarian(val staffId: String, val name: String)
+```
+
+</div>
+<div>
+
+```scala
+case class Loan(copy: Copy, member: Member,
+    loanDate: LocalDate, dueDate: LocalDate,
+    processedBy: Librarian)
+case class Reservation(isbn: Isbn, member: Member,
+    date: LocalDate)
+class AlreadyOnLoan(copy: Copy)
+    extends IllegalStateException(...)
+class NotLendable(copy: Copy, reason: String)
+    extends IllegalStateException(...)
+class Circulation:              // aggregate root
+  def register(m: Member): Unit
+  def findMember(id: CardId): Option[Member]
+  def lend(c: Copy, m: Member, today: LocalDate,
+           by: Librarian): Try[Loan]
+  def reserve(isbn: Isbn, m: Member,
+              today: LocalDate): Reservation
+  def giveBack(c: Copy, returned: LocalDate,
+               by: Librarian): Option[Money] // fee
+  def heldFor(c: Copy): Option[Member]
+trait Show[A] { def show(a: A): String } // type class
+given Show[Loan] with { def show(l: Loan) = ... }
+```
+
+</div>
+</div>
 
 ---
 

@@ -24,9 +24,10 @@ section { font-size: 19px; }
 
 In this lecture you will learn
 
-- how **mathematics** itself can be the domain of a program – like the library in Lecture 17
+- three further **domains** after the library of Lecture 17: biology, chemistry and business
+- how **mathematics** itself can be the domain of a program, expressed with a **Scala** library (Spire)
 - the family tree of **algebraic structures**: semigroup, monoid, group, ring, field
-- how to add a **library** to a Scala project: sbt, `%%`, scala-cli, Maven Central
+- how to add a **library** to a Scala project: Mill, `mvnDeps`, Maven Central
 - how Scala expresses algebra: **type classes**, `given` instances, syntax, **laws**
 - how to write **generic code** that works for every monoid, ring or field
 - three examples: **RGB colors**, **complex numbers**, **matrices**
@@ -35,6 +36,313 @@ Supporting literature:
 
 - Spire documentation and source: github.com/typelevel/spire
 - Typelevel algebra: github.com/typelevel/algebra
+- Learn Scala 3 the Fast Way, chapters 69–75
+
+---
+
+<style scoped>
+section { font-size: 19px; padding-top: 32px; }
+.columns img { max-height: 360px; }
+</style>
+
+# Further Domain Examples
+
+Lecture 17 modelled a **library**. Before we take mathematics as a domain and add the Scala library Spire, here are three further domains: biology, chemistry and business. For each domain, a prose slide first introduces the terms; the slide after it shows a short description, a class diagram and a Scala sketch.
+
+The libraries that fit these domains (BioJava, CDK, JavaMoney) are **Java** libraries; in Mill you add them with a single `:`. Spire, later in this lecture, is a **Scala** library — that is why it uses `::`.
+
+![h:340](assets/pt18-uml-legend.png)
+
+---
+
+<style scoped>
+section { font-size: 20px; padding-top: 30px; }
+p { margin: 0 0 14px 0; line-height: 1.4; }
+</style>
+
+# Biology: The Domain (1/2)
+
+Biology studies living things, called organisms. Every organism carries genes: stretches of DNA that encode its traits, such as the ability to photosynthesize or to swim. Parents pass their genes on to their offspring, so traits are inherited along a lineage, and organisms that share an ancestor share many traits.
+
+Over millions of years lineages split again and again, so all life forms one tree of life with a common ancestry. At its root lie three domains of life. **Bacteria** are single cells without a nucleus (prokaryotes). **Archaea** are prokaryotes too, but a separate lineage with their own cell chemistry; many are known from extreme places such as hot springs. **Eukarya** have cells with a nucleus; they include plants, animals, fungi and algae. In our model the three are subclasses of the abstract class **LifeDomain**.
+
+To name organisms, biologists use a taxonomy: a hierarchy of ranks from domain, kingdom, phylum, class, order and family down to genus and species. A species gets a two-part scientific name, the genus followed by the epithet, for example *Chlamydomonas reinhardtii*.
+
+---
+
+<style scoped>
+section { font-size: 20px; padding-top: 30px; }
+p { margin: 0 0 14px 0; line-height: 1.4; }
+</style>
+
+# Biology: The Domain (2/2)
+
+A research collection stores samples of organisms. Each sample is a **Specimen** with its own id and label; two specimens stay different even if they carry the same label. Every specimen is associated with exactly one **LifeDomain**, and many specimens share the same domain.
+
+A specimen is composed of exactly one **Taxonomy**, which in turn is composed of a **ScientificName** (genus and epithet) and is associated with one **Rank**. A species is not modelled as a subclass of a genus: ranks are data, not a class hierarchy, so the specimen simply has a taxonomy.
+
+**Chlamydomonas** is a single-celled green alga and a well-known model organism in research; in our model it is a special kind of specimen (inheritance). It photosynthesizes, and it is motile: able to move on its own, by swimming with two flagella. So it realizes the traits **Photosynthetic** and **Motile**. Such abilities cut across the tree of life (photosynthesis occurs in bacteria as well as in plants), so they are traits, not branches of the class hierarchy. Note that genes passed from parents to offspring are not the same as inheritance between classes.
+
+---
+
+
+<style scoped>
+section { font-size: 16px; padding-top: 26px; padding-bottom: 36px; }
+pre { font-size: 11px; }
+.columns {
+  gap: 10px;
+  grid-template-columns: 1.45fr 0.55fr;
+  align-items: start;
+}
+.columns img { max-height: 500px; }
+</style>
+
+# Biology
+
+A research collection records specimens, their scientific name and domain of life. Abilities such as photosynthesis cut across the tree of life.
+
+<div class="columns">
+<div>
+
+![h:455](assets/pt18-uml-biology.png)
+
+</div>
+<div>
+
+```scala
+sealed abstract class LifeDomain
+case object Bacteria extends LifeDomain
+case object Archaea  extends LifeDomain
+case object Eukarya  extends LifeDomain
+
+enum Rank:
+  case Domain, Kingdom, Family, Genus, Species
+
+case class ScientificName(genus: String,
+    epithet: String):
+  override def toString = s"$genus $epithet"
+
+case class Taxonomy(rank: Rank,
+    name: ScientificName)
+
+trait Photosynthetic:
+  def pigments: List[String]
+  def photosynthesize(light: Double): Double =
+    light * pigments.size * 0.1
+
+trait Motile:
+  def locomotion: String
+  def move(): String = s"swims with $locomotion"
+
+class Specimen(val id: String, var label: String,
+    val lifeDomain: LifeDomain,
+    val taxonomy: Taxonomy)           // has-a
+
+class Chlamydomonas(id: String, label: String)
+    extends Specimen(id, label, Eukarya,
+      Taxonomy(Rank.Species, ScientificName(
+        "Chlamydomonas", "reinhardtii")))
+    with Photosynthetic with Motile:
+  def pigments   = List("chlorophyll a", "b")
+  def locomotion = "two flagella"
+
+val c = Chlamydomonas("S-17", "pond sample")
+c.move()               // swims with two flagella
+c.photosynthesize(10)  // 2.0
+```
+
+</div>
+</div>
+
+---
+
+<style scoped>
+section { font-size: 20px; padding-top: 30px; }
+p { margin: 0 0 14px 0; line-height: 1.4; }
+</style>
+
+# Chemistry: The Domain (1/2)
+
+Chemistry studies substances and how they change. All matter is made of atoms. Each atom belongs to an element, such as hydrogen (H), carbon (C) or oxygen (O), identified by its atomic number: the number of protons in its nucleus. The valence of an element tells how many bonds one of its atoms usually forms: hydrogen forms one, oxygen two, carbon four.
+
+Atoms join into a molecule through bonds, in which neighbouring atoms share electrons. A single bond shares one pair of electrons, a double bond two pairs and a triple bond three pairs. In aromatic rings such as benzene, the electrons are spread evenly around the ring, so each bond lies between single and double.
+
+A water molecule, H₂O, has one oxygen atom joined to two hydrogen atoms by single bonds; the valence of oxygen, two, is satisfied.
+
+---
+
+<style scoped>
+section { font-size: 20px; padding-top: 30px; }
+p { margin: 0 0 14px 0; line-height: 1.4; }
+</style>
+
+# Chemistry: The Domain (2/2)
+
+A compound such as water consists of molecules with atoms of different elements; its atoms are firmly bound and can only be separated by a reaction. A mixture such as air, mostly nitrogen and oxygen molecules, simply puts substances together in some proportion; its parts keep their identity and can be separated physically, for example by distillation.
+
+In a reaction, substances transform: bonds of the reactants break and new bonds form the products, as in 2 H₂ + O₂ → 2 H₂O. Atoms are neither created nor destroyed, so every element appears equally often on both sides: the equation is balanced.
+
+In our model a **Molecule** is composed of one or more **Atom** objects and zero or more **Bond** objects and is valid only if all valences hold. Each atom is associated with one **Element**; each bond connects two atoms and has one **BondOrder**. A **Reaction** is associated with its reactant and product molecules. A **Mixture** aggregates molecules with their proportions: the molecules exist without it, and a mixture is not a molecule, so there is no inheritance.
+
+---
+
+
+<style scoped>
+section { font-size: 16px; padding-top: 26px; padding-bottom: 36px; }
+pre { font-size: 11px; }
+.columns {
+  gap: 10px;
+  grid-template-columns: 1.45fr 0.55fr;
+  align-items: start;
+}
+.columns img { max-height: 500px; }
+</style>
+
+# Chemistry
+
+A laboratory describes molecules (atoms and bonds) and reactions (reactants and products). A molecule is valid only if valences hold; a mixture has molecules, it is not a molecule.
+
+<div class="columns">
+<div>
+
+![h:455](assets/pt18-uml-chemistry.png)
+
+</div>
+<div>
+
+```scala
+case class Element(symbol: String,
+    atomicNumber: Int, valence: Int)
+case class AtomId(n: Int)
+case class Atom(id: AtomId, element: Element)
+
+enum BondOrder(val pairs: Int):
+  case Single   extends BondOrder(1)
+  case Double   extends BondOrder(2)
+  case Triple   extends BondOrder(3)
+  case Aromatic extends BondOrder(1) // simplified
+case class Bond(left: AtomId, right: AtomId,
+    order: BondOrder)
+
+class Molecule(val id: String,
+    val atoms: List[Atom], val bonds: List[Bond]):
+  require(valencesHold, s"$id: valences violated")
+  private def bondsAt(a: Atom) = bonds.filter(b =>
+    b.left == a.id || b.right == a.id)
+  private def valencesHold = atoms.forall(a =>
+    bondsAt(a).map(_.order.pairs).sum
+      <= a.element.valence)
+  def formula: String = atoms
+    .groupBy(_.element.symbol).toList.sortBy(_._1)
+    .map((s, as) =>
+      if as.size == 1 then s else s"$s${as.size}")
+    .mkString
+class Reaction(val id: String,
+    val reactants: List[Molecule],
+    val products: List[Molecule]):
+  private def count(ms: List[Molecule]) =
+    ms.flatMap(_.atoms).groupBy(_.element)
+      .map((e, as) => e -> as.size)
+  def isBalanced =
+    count(reactants) == count(products)
+class Mixture(
+    val parts: List[(Molecule, Double)]):
+  def molecules = parts.map(_._1)     // has-a
+
+Reaction("r1", List(h2, h2, o2),
+  List(water, water)).isBalanced   // true
+```
+
+</div>
+</div>
+
+---
+
+<style scoped>
+section { font-size: 20px; padding-top: 30px; }
+p { margin: 0 0 14px 0; line-height: 1.4; }
+</style>
+
+# Business: The Domain
+
+A trading company sells goods. A **Customer** places zero or more orders; each **Order** belongs to exactly one customer. An order is composed of one or more **OrderLine** objects (article, quantity, unit price). Its **OrderStatus** moves from Draft to Submitted or Cancelled; once submitted, the order must not change. Each order has one **PaymentMethod**: SEPA transfer, credit card or cash. Prices and totals are **Money**, an amount in cents together with a currency.
+
+An **Invoice** refers to exactly one order through an association: an invoice is not a special kind of order, so it does not extend it. Invoices are posted to the **Ledger**, which is composed of **JournalEntry** objects; every entry must balance debit and credit.
+
+---
+
+
+<style scoped>
+section { font-size: 16px; padding-top: 26px; padding-bottom: 36px; }
+pre { font-size: 11px; }
+.columns {
+  gap: 10px;
+  grid-template-columns: 1.45fr 0.55fr;
+  align-items: start;
+}
+.columns img { max-height: 500px; }
+</style>
+
+# Business
+
+A trading company takes customer orders, issues invoices and posts payments to the ledger. After submit, an order must not change. An invoice refers to an order; it does not extend it.
+
+<div class="columns">
+<div>
+
+![h:455](assets/pt18-uml-business.png)
+
+</div>
+<div>
+
+```scala
+case class Money(cents: Long,
+    currency: String = "EUR"):
+  def +(o: Money) = copy(cents = cents + o.cents)
+  def *(n: Int)   = copy(cents = cents * n)
+case class Customer(id: String, name: String)
+case class OrderLine(sku: String, qty: Int,
+    unitPrice: Money):
+  def total: Money = unitPrice * qty
+enum OrderStatus:
+  case Draft, Submitted, Cancelled
+enum PaymentMethod:
+  case SepaTransfer(iban: String)
+  case CreditCard(lastFour: String)
+  case Cash
+
+class Order(val id: String,
+    val customerId: String,
+    val payment: PaymentMethod):
+  import OrderStatus.*
+  private var lines  = Vector.empty[OrderLine]
+  private var status = Draft
+  def add(l: OrderLine): Either[String, Order] =
+    if status != Draft then
+      Left(s"$id is $status")
+    else { lines = lines :+ l; Right(this) }
+  def submit: Either[String, Order] =
+    if lines.isEmpty then Left(s"$id is empty")
+    else { status = Submitted; Right(this) }
+  def total: Money =
+    lines.map(_.total).reduce(_ + _)
+
+class Invoice(val id: String, val order: Order):
+  def amount: Money = order.total   // refers to
+
+case class JournalEntry(debit: Money,
+    credit: Money):
+  def isBalanced: Boolean = debit == credit
+class Ledger:
+  private var entries = Vector.empty[JournalEntry]
+  def book(e: JournalEntry)
+      : Either[String, Unit] =
+    if !e.isBalanced then Left("debit != credit")
+    else { entries = entries :+ e; Right(()) }
+```
+
+</div>
+</div>
 
 ---
 
@@ -50,25 +358,31 @@ Structures, operations and laws
 # Mathematics Is a Domain Too
 
 - Lecture 17: we modelled a **library** with traits, inheritance and generics
-- Today the domain is **mathematics**
-  - the "domain experts" are mathematicians
-  - their **ubiquitous language**: semigroup, monoid, group, ring, field
+- The domain slides above used the same building blocks in **biology**, **chemistry** and **business**
+- Those domains have mature **Java** libraries; now the domain is **mathematics**, and we add a **Scala** library
+- The "domain experts" are mathematicians
+- Their **ubiquitous language**: semigroup, monoid, group, ring, field
 - The model already exists – mathematicians have refined it for 200 years
 - An algebraic structure = a **set** + **operations** + **laws**
 - We do not invent the model, we **express** it in Scala
 
 ---
 
+<style scoped>
+table { font-size: 17px; }
+th, td { padding: 3px 10px; }
+</style>
+
 # Same Pattern Everywhere
 
-| Values | Operation | Neutral element |
-|---|---|---|
-| `Int` | `+` | `0` |
-| `Int` | `*` | `1` |
-| `String` | `++` | `""` |
-| `List[A]` | `++` | `Nil` |
-| `Boolean` | `&&` | `true` |
-| colors | mix | black |
+| Values | Operation | Neutral element | Examples |
+|---|---|---|---|
+| `Int` | `+` | `0` | `2 + 3 = 5`, `0 + 7 = 7` |
+| `Int` | `*` | `1` | `2 * 3 = 6`, `1 * 7 = 7` |
+| `String` | `++` | `""` | `"ab" ++ "c" = "abc"`, `"" ++ "x" = "x"` |
+| `List[A]` | `++` | `Nil` | `List(1) ++ List(2, 3) = List(1, 2, 3)`, `Nil ++ List(4) = List(4)` |
+| `Boolean` | `&&` | `true` | `true && false = false`, `true && b = b` |
+| colors | mix | black | red mix blue = `RGB(255,0,255)`; `RGB(200,0,0)` mix `RGB(100,0,0)` = `RGB(255,0,0)` (clamped); black mix c = c |
 
 - Different types, **same shape**: combine two values, there is a neutral one
 - Mathematics gives this shape a name: **monoid**
@@ -119,45 +433,83 @@ Structures, operations and laws
 ---
 
 <style scoped>
-section { padding-top: 30px; padding-bottom: 50px; }
+section { font-size: 18px; padding-top: 26px; }
+p { margin: 0 0 11px 0; line-height: 1.35; }
+</style>
+
+# The Algebraic Family Tree: The Domain
+
+In Spire every algebraic structure is a type class, and the tree between them is pure inheritance. A **Semigroup** combines two values associatively, a **Monoid** adds a neutral element, a **Group** adds inverses, and an **AbGroup** is a commutative group. The same chain exists for `+` and for `*`: **AdditiveSemigroup**, **AdditiveMonoid**, **AdditiveCMonoid** (commutative), **AdditiveGroup**, **AdditiveAbGroup**, and **MultiplicativeSemigroup**, **MultiplicativeMonoid**, **MultiplicativeGroup**, **MultiplicativeAbGroup**.
+
+Structures with two operations inherit from both sides (multiple inheritance of traits). A **Semiring** is an additive commutative monoid and a multiplicative semigroup. A **Rig** adds a `one`, a **Rng** adds negation, and a **Ring** is both. Below it, a **CRing** is commutative, a **GCDRing** knows `gcd` and `lcm`, a **EuclideanRing** divides with remainder, and a **DivisionRing** has reciprocals. A **Field** inherits from **EuclideanRing**, **DivisionRing** and **MultiplicativeAbGroup**.
+
+Our examples are given instances (realization): **RGB** is an **AdditiveCMonoid**, **Matrix** is a **Ring**, and **Complex** is a **Field**. Matrix and Complex are generic in their element type `A` and are associated with the instance they need for it: `Ring[A]` or `Field[A]`.
+
+---
+
+<style scoped>
+section { font-size: 16px; padding-top: 20px; padding-bottom: 30px; }
 h1 { margin: 0 0 6px 0; }
+pre { font-size: 11px; }
+.columns {
+  gap: 10px;
+  grid-template-columns: 1.45fr 0.55fr;
+  align-items: start;
+}
+.columns img { max-height: 610px; }
 </style>
 
 # The Algebraic Family Tree in Spire
 
-<div class="columns" style="grid-template-columns: 560px 1fr; gap: 24px; align-items: center;">
+<div class="columns">
 <div>
 
-![h:540](assets/pt18-algebra-tree.png)
+![h:610](assets/pt18-uml-algebra.png)
 
 </div>
-<div style="font-size:17px" markdown="1">
-
-- Arrows point to the **parent** type class
-- **White**: generic operation `|+|`
-- **Green**: additive (`+`, `zero`)
-- **Orange**: multiplicative (`*`, `one`)
-- **Dark**: rings and fields – combine both
-- Checked against Spire 0.18.0 with the compiler
-
-</div>
-</div>
-
----
-
-# Reading the Tree
-
-- Every arrow is a Scala **inheritance** relation between traits (Lecture 17)
+<div>
 
 ```scala
-trait Rig[A] extends Semiring[A] with MultiplicativeMonoid[A]
-trait Rng[A] extends Semiring[A] with AdditiveAbGroup[A]
+// Spire's type classes (simplified):
+trait Monoid[A] extends Semigroup[A]:
+  def empty: A
+trait Group[A] extends Monoid[A]:
+  def inverse(a: A): A
+trait Rig[A] extends Semiring[A]
+  with MultiplicativeMonoid[A]
+trait Rng[A] extends Semiring[A]
+  with AdditiveAbGroup[A]
 trait Ring[A] extends Rig[A] with Rng[A]
+trait Field[A] extends EuclideanRing[A]
+  with DivisionRing[A]
+  with MultiplicativeAbGroup[A]
+
+// Our given instances (chapter 4):
+case class RGB(r: Int, g: Int, b: Int)
+object RGB:
+  given AdditiveCMonoid[RGB] with
+    def zero = RGB(0, 0, 0)
+    def plus(x: RGB, y: RGB) = ...
+
+case class Matrix[A](a: A, b: A, c: A, d: A)
+object Matrix:
+  given [A](using R: Ring[A])
+    : Ring[Matrix[A]] with ...
+
+// Spire already provides Field[Complex[Double]]
+val z = Complex(1.0, 2.0)
+val w = Complex(3.0, -1.0)
+
+sum(List(red, green, blue))  // RGB(255,255,255)
+power(Matrix(1, 1, 1, 0), 10)
+                         // Matrix(89,55,55,34)
+z * w                    // (5.0 + 5.0i)
 ```
 
-- **Multiple inheritance** of traits: a ring *is a* rig and *is a* rng
-- **Additive** and **multiplicative** variants: same structure, but the operation is called `+` / `*` instead of `|+|`
-- A `Field` can be used everywhere a `Ring`, `Monoid` or `AdditiveGroup` is required
+Checked against Spire 0.18.0 with the compiler.
+
+</div>
+</div>
 
 ---
 
@@ -183,66 +535,68 @@ Using code that others have written
 
 ---
 
-# sbt: `libraryDependencies`
+<style scoped>
+section { font-size: 20px; }
+pre { font-size: 15px; }
+</style>
 
-In `build.sbt`:
+# Mill: `mvnDeps`
 
-```scala
-scalaVersion := "3.3.1"
-
-libraryDependencies += "org.typelevel" %% "spire" % "0.18.0"
-```
-
-- Then `sbt compile` downloads Spire and its dependencies
-- Several libraries at once:
+In `build.mill`:
 
 ```scala
-libraryDependencies ++= Seq(
-  "org.typelevel" %% "spire"     % "0.18.0",
-  "org.scalameta" %% "munit"     % "1.0.0" % Test
-)
+package build
+import mill.*, scalalib.*
+
+object algebra extends ScalaModule:
+  def scalaVersion = "3.9.0"
+  def mvnDeps = Seq(mvn"org.typelevel::spire:0.18.0")
 ```
 
-- `% Test`: only available in the test code
+- Then `./mill algebra.compile` downloads Spire and its dependencies
+- Tests live in their own module – there is no test scope on a dependency:
+
+```scala
+object test extends ScalaTests, TestModule.Munit:
+  def mvnDeps = Seq(mvn"org.scalameta::munit:1.1.1")
+```
 
 ---
 
-# `%%` versus `%`
+# `::` versus `:`
 
 - Scala libraries are compiled **separately for each Scala version**
 - The artifact name carries a suffix: `spire_3`, `spire_2.13`
 
 ```scala
-"org.typelevel" %% "spire" % "0.18.0"
+mvn"org.typelevel::spire:0.18.0"
 // is the same as (with Scala 3)
-"org.typelevel" %  "spire_3" % "0.18.0"
+mvn"org.typelevel:spire_3:0.18.0"
 ```
 
-- `%%`: sbt adds the Scala suffix for you – use it for **Scala** libraries
-- `%`: name used as it is – use it for **Java** libraries
+- `::`: Mill adds the Scala suffix for you – use it for **Scala** libraries
+- `:`: name used as it is – use it for **Java** libraries
 
 ```scala
-"com.google.guava" % "guava" % "33.0.0-jre"
+mvn"com.google.guava:guava:33.0.0-jre"
 ```
 
 ---
 
-# scala-cli: `//> using dep`
+# Compile, Test and Run
 
-- For a single file or a small project, no `build.sbt` needed
+Once `build.mill` is in place:
 
-```scala
-//> using scala 3.3.1
-//> using dep org.typelevel::spire:0.18.0
+| Command | What it does |
+|---|---|
+| `./mill algebra.compile` | download dependencies and compile |
+| `./mill algebra.test` | run the tests |
+| `./mill algebra.run` | run the main class |
+| `./mill algebra.runMain hello` | run a specific main method |
 
-import spire.math.Rational
-
-@main def hello() = println(Rational(1, 3) + Rational(1, 6))   // 1/2
-```
-
-- `::` plays the role of `%%`, a single `:` the role of `%`
-- `scala-cli run Hello.scala` – downloads, compiles, runs
-- Older scala-cli versions call the directive `//> using lib`
+- Mill reads the module `algebra` from `build.mill`
+- The line `//| mill-version: 1.3.1` at the top of `build.mill` pins the Mill version
+- Same pattern as in the course repository
 
 ---
 
@@ -522,9 +876,17 @@ sum(List(m, n))   // Matrix(1,3,4,4)
 
 ---
 
+<style scoped>
+p, ul, pre { font-size: 0.9em; }
+</style>
+
 # Fibonacci with Matrix Powers
 
+The Fibonacci numbers can be calculated with matrix powers.
+
 $$\begin{pmatrix} 1 & 1 \\ 1 & 0 \end{pmatrix}^n = \begin{pmatrix} F_{n+1} & F_n \\ F_n & F_{n-1} \end{pmatrix}$$
+
+$$n = 3:\quad \begin{pmatrix} 1 & 1 \\ 1 & 0 \end{pmatrix}^3 = \begin{pmatrix} 2 & 1 \\ 1 & 1 \end{pmatrix} \begin{pmatrix} 1 & 1 \\ 1 & 0 \end{pmatrix} = \begin{pmatrix} 3 & 2 \\ 2 & 1 \end{pmatrix} = \begin{pmatrix} F_4 & F_3 \\ F_3 & F_2 \end{pmatrix},\quad F_3 = 2$$
 
 ```scala
 val fib = Matrix(1, 1, 1, 0)
@@ -551,6 +913,16 @@ mc * Ring[Matrix[Complex[Double]]].one == mc   // true
 
 ---
 
+
+# Two More Examples
+
+- **2D transformations:** a point $(x, y)$ is a vector; rotating it by the angle $\varphi$ multiplies it with $\begin{pmatrix} \cos\varphi & -\sin\varphi \\ \sin\varphi & \cos\varphi \end{pmatrix}$, scaling by $s$ with $\begin{pmatrix} s & 0 \\ 0 & s \end{pmatrix}$
+- Doing two transformations one after the other is matrix multiplication – a monoid with the identity matrix, but not commutative
+- **Caesar cipher:** letters are numbers in $\mathbb{Z}_{26}$ (A = 0, …, Z = 25)
+- Encrypting adds the shift $k$ modulo 26, decrypting adds the inverse $-k$ – an additive group: `"HELLO"` with $k = 3$ becomes `"KHOOR"`
+
+---
+
 <!-- _class: inhalt -->
 
 <style scoped>
@@ -559,10 +931,11 @@ section { font-size: 20px; }
 
 # Summary
 
+- Further domains first: biology, chemistry, business; then mathematics with the Scala library Spire
 - Mathematics is a domain with a ready-made, precise model
 - Structures: semigroup → monoid → group; semiring → rig / rng → ring → field
-- Libraries: `libraryDependencies += "org.typelevel" %% "spire" % "0.18.0"`; `%%` for Scala, `%` for Java
-- scala-cli: `//> using dep org.typelevel::spire:0.18.0`; artifacts come from Maven Central
+- Libraries: `def mvnDeps = Seq(mvn"org.typelevel::spire:0.18.0")`; `::` for Scala, `:` for Java
+- Commands: `./mill algebra.compile`, `.test`, `.run`; artifacts come from Maven Central
 - Algebra in Scala: **type classes**, `given` instances, `spire.implicits.*`
 - Generic code with context bounds: `def sum[A: AdditiveMonoid]`
 - Instances must obey the **laws** – the compiler does not check them
@@ -571,11 +944,23 @@ section { font-size: 20px; }
 
 ---
 
+
 <!-- _class: aufgabe -->
+
+<style scoped>
+section { font-size: 22px; }
+</style>
 
 # Task
 
-(Task to fill)
+**Exercise: the Caesar cipher**
+
+1. Model `Mod26` as a case class and give it an `AdditiveGroup` instance (`zero`, `plus`, `negate`)
+2. Write `encrypt(msg: String, k: Mod26)` and `decrypt(msg: String, k: Mod26)` using only the group operations
+3. Encrypt `"HELLO SCALA"` with shift 3, then decrypt it again
+4. Check the law: `decrypt(encrypt(m, k), k) == m` for several messages and shifts
+
+- Reading: Learn Scala 3, Chapters 69–75 – work through them as code tasks
 
 ---
 

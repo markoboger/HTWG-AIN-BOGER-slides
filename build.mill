@@ -8,6 +8,8 @@
 //   ./mill pr1.optionTry.test
 //   ./mill pr1.debuggingAndLogging.test
 //   ./mill pr1.debuggingAndLogging.run
+//   ./mill pr1.domainDrivenDesign.run   (and runMain pr1.ddd.basics.basics)
+//   ./mill pr1.algebra.runMain pr1.algebra.biology.biology   (also chemistry, business, structures)
 // Worksheets (*.worksheet.sc) are evaluated by Metals, not compiled by Mill.
 package build
 import mill.*, scalalib.*
@@ -63,5 +65,13 @@ object pr1 extends Module {
     def resources = Task.Sources(moduleDir / "resources")
     def mainClass = Some("pr1.debugging.run")
     object test extends Tests
+  }
+  object domainDrivenDesign extends Lecture {
+    def folder = "17-Domain-Driven Design"
+    def mainClass = Some("pr1.ddd.library")
+  }
+  object algebra extends Lecture {
+    def folder = "18-Algebra" // one sub-folder per domain: biology/, chemistry/, business/, structures/
+    def mvnDeps = Seq(mvn"org.typelevel::spire:0.18.0")
   }
 }
