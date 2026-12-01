@@ -12,7 +12,7 @@ _footer: ""
 ## Programmiertechnik I
 # Lecture 17: Domain-Driven Design
 
-Modelling a domain in code: classes, case classes, traits and type classes, Evans' building blocks and generic types.
+Modelling a domain in code: classes, case classes, abstract classes, traits and type classes, Evans' building blocks and generic types.
 
 ---
 
@@ -26,7 +26,7 @@ section { font-size: 19px; }
 
 In this lecture you will learn
 
-- the core Scala concepts **class**, **case class**, **trait** and **type class**
+- the core Scala concepts **class**, **case class**, **abstract class**, **trait** and **type class**
 - why software should contain a **model of the domain**
 - the **ubiquitous language** and the idea of a model in code
 - Evans' building blocks: entities, value objects, aggregates, bounded contexts
@@ -46,7 +46,7 @@ Supporting literature:
 ## 1
 # Scala Concepts
 
-Class, case class, trait and type class
+Class, case class, abstract class, trait and type class
 
 ---
 
@@ -58,7 +58,7 @@ pre { font-size: 20px; }
 
 # Class
 
-A **class** is a blueprint for objects: it bundles data (fields) and behaviour (methods). Every object created from a class has its own identity, so two objects with the same field values are still two different objects. Fields declared with `val` cannot change, fields declared with `var` can. The parameter list after the class name is the **primary constructor**; every statement in the class body that is not a `val`, `var` or `def` also belongs to it and runs when an object is created. An **auxiliary constructor** `def this(...)` must call another constructor (`this(...)`) as its first statement.
+A **class** is a blueprint for objects: it bundles data (fields) and behaviour (methods). Every object created from a class has its own identity, so two objects with the same field values are still two different objects. Fields declared with `val` cannot change, fields declared with `var` can. The parameter list after the class name is the **primary constructor**; every statement in the class body that is not a `val`, `var` or `def` also belongs to it and runs when an object is created. An **auxiliary constructor** `def this(...)` must call another constructor (`this(...)`) as its first statement and is called with `new`.
 
 ```scala
 class Member(val id: Int, var name: String):
@@ -67,7 +67,7 @@ class Member(val id: Int, var name: String):
   def greet: String = s"Hello, $name"
 
 val ada = Member(1, "Ada Lovelace")     // prints: new member 1
-val guest = Member("Guest")             // auxiliary: id = 0
+val guest = new Member("Guest")         // auxiliary constructor: id = 0
 ada.name = "Ada King"                   // var: may change
 ada.greet                               // Hello, Ada King
 Member(1, "Ada Lovelace") == Member(1, "Ada Lovelace") // false
@@ -119,6 +119,36 @@ case class Dvd(title: String) extends Describable
 
 List(ddd, Dvd("Metropolis")).map(_.describe)
 // List(«Domain-Driven Design», «Metropolis»)
+```
+
+---
+
+<style scoped>
+section { font-size: 19px; padding-top: 30px; }
+p { margin: 0 0 10px 0; line-height: 1.35; }
+pre { font-size: 20px; }
+</style>
+
+# Abstract Classes
+
+An **abstract class** can have constructor parameters and state, but cannot be instantiated. It may leave members abstract for subclasses to implement. A class can extend only one (abstract) class, but can mix in many traits.
+
+```scala
+trait Describable:
+  def describe: String
+
+abstract class Item(val title: String, val isbn: String)
+    extends Describable:
+  def loanDays: Int                          // still abstract
+  def describe: String = s"$title ($loanDays days)"
+
+case class Book(override val title: String, override val isbn: String,
+                author: String) extends Item(title, isbn):
+  def loanDays = 28
+
+val ddd = Book("Domain-Driven Design", "9780321125217", "Evans")
+ddd.describe    // Domain-Driven Design (28 days)
+// Item("x", "y")  // does not compile: Item is abstract
 ```
 
 ---
