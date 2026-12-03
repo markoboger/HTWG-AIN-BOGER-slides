@@ -5,6 +5,21 @@ paginate: true
 _paginate: false
 footer: "![](../../themes/htwgin40.png)&nbsp;&nbsp;Prof. Dr. Marko Boger"
 _footer: ""
+style: |
+  /* Deck-local: keep column figures at their intrinsic aspect ratio.
+     Default/theme `img { max-width: 100% }` plus Marp `![h:N]` (fixed height)
+     squashes an image when the computed width exceeds the column.
+     Honor the Marp h: value as max-height so stacked figures do not grow. */
+  .columns img {
+    width: auto !important;
+    height: auto !important;
+    max-width: 100%;
+    object-fit: contain;
+  }
+  .columns img[style*="height:143px"] { max-height: 143px; }
+  .columns img[style*="height:215px"] { max-height: 215px; }
+  .columns img[style*="height:430px"] { max-height: 430px; }
+  .columns img[style*="height:470px"] { max-height: 470px; }
 ---
 
 ![bg](../../themes/htwgin-titel.png)
@@ -368,10 +383,8 @@ _footer: ""
 - Dummies have no implementation, but compile
 - Stubs return a hard coded response
 - Spies count the number of calls
-- Fakes are implementations, but
-- not the real thing
-- Mocks are simulations of an
-- implementation
+- Fakes are implementations, but<br>not the real thing
+- Mocks are simulations of an<br>implementation
 
 </div>
 <div>
