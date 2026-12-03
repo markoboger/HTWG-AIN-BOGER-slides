@@ -396,6 +396,104 @@ style: |
 
 ---
 
+<!-- _class: inhalt -->
+
+<style scoped>
+pre, code { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+pre { font-size: 13px; line-height: 1.18; margin: 0.25em 0; }
+p, ul { margin: 0.25em 0; }
+</style>
+
+# Mixing in MockFactory
+
+`libraryDependencies += "org.scalamock" %% "scalamock-scalatest" % "7.6.3" % Test`
+
+Mix `MockFactory` into an `AnyWordSpec`. Expectations are checked automatically when the test ends.
+
+```scala
+import org.scalamock.scalatest.MockFactory
+import org.scalatest.wordspec.AnyWordSpec
+import org.scalatest.matchers.should.Matchers
+
+trait Adder:
+  def add(a: Int, b: Int): Int
+
+class AdderSpec extends AnyWordSpec, Matchers, MockFactory:
+  "Adder" should {
+    "return the stubbed sum" in {
+      val adder = mock[Adder]
+      adder.add.expects(2, 3).returns(5)
+      adder.add(2, 3) shouldBe 5
+    }
+  }
+```
+---
+
+<!-- _class: inhalt -->
+
+<style scoped>
+h1 { margin: 0 0 0.15em; }
+pre, code { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+pre { font-size: 12px; line-height: 1.14; margin: 0.15em 0; }
+p { margin: 0.2em 0; }
+</style>
+
+# Mocking a Port with ScalaMock
+
+The `Controller` depends only on the `Grid` port, so the test injects a mock.
+
+```scala
+trait Grid:
+  def get(row: Int, col: Int): Char
+  def set(row: Int, col: Int, stone: Char): Unit
+  def reset: Unit
+
+class Controller(grid: Grid):
+  def put(row: Int, col: Int, stone: Char): Char =
+    grid.set(row, col, stone)
+    grid.get(row, col)
+
+class ControllerSpec extends AnyWordSpec, Matchers, MockFactory:
+  "Controller" should {
+    "write a stone and not reset the grid" in {
+      val grid = mock[Grid]
+      grid.set.expects(0, 0, 'X').once()
+      grid.get.expects(0, *).returns('X').once()
+      (() => grid.reset).expects().never()
+      Controller(grid).put(0, 0, 'X') shouldBe 'X'
+    }
+  }
+```
+
+`once` / `never` / `*` set call count and arguments.
+
+Nullary methods use `(() => grid.reset)`.
+
+---
+
+<!-- _class: inhalt -->
+
+<style scoped>
+p, ul { margin: 0.28em 0; }
+li { margin: 0.08em 0; }
+pre, code { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+pre { font-size: 15px; line-height: 1.2; margin: 0.3em 0; }
+</style>
+
+# Alternative: mockito-scala
+
+- A Scala wrapper around **Java Mockito** — not a native Scala mock library
+- Revived as **2.0.0** on 29 May 2025; **Scala 3 since 2.2.0** (14 April 2026)
+- For this course we use **ScalaMock**: native Scala 3 macros, type-safe `expects` / `returns`, and `MockFactory` checks expectations automatically — no `when` / `verify` and no Java reflection API
+
+```scala
+// ScalaMock                          // mockito-scala (idiomatic)
+grid.get.expects(0, *).returns('X')   // grid.get(0, *) shouldReturn 'X'
+(() => grid.reset).expects().never()  // grid.reset wasNever called
+```
+
+---
+
 <!-- _class: aufgabe -->
 
 # Task 10: Introduce Interfaces and Components
