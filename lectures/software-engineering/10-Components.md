@@ -398,6 +398,22 @@ style: |
 
 <!-- _class: inhalt -->
 
+# ScalaMock
+
+- A **native** mocking framework for Scala, with first-class **Scala 3** support
+- Provides `MockFactory` to mix into a test class
+- Core expectation syntax: `expects` and `returns`
+
+```scala
+adder.add.expects(2, 3).returns(5)
+```
+
+- Pairs with ScalaTest's `AnyWordSpec` and its `"should … in"` structure
+
+---
+
+<!-- _class: inhalt -->
+
 <style scoped>
 pre, code { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
 pre { font-size: 13px; line-height: 1.18; margin: 0.25em 0; }
