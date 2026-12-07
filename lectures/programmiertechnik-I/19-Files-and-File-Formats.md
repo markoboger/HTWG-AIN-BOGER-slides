@@ -12,7 +12,7 @@ _footer: ""
 ## Programmiertechnik I
 # Lecture 19: Files and File Formats
 
-<p class="small">Running example: saillog · git tag <code>v19-files</code></p>
+<p class="small">Running example: the Hochschule (Star Wars) · os-lib, uPickle, scala-yaml, scala-xml</p>
 
 ---
 
@@ -26,236 +26,18 @@ section { font-size: 20px; }
 
 In this lecture you will learn
 
-- the **running example** for the next six lectures: a sailing logbook, **saillog**
-- how to model its domain with **case classes** and enums
+- the four common **text formats** CSV, JSON, YAML and XML – and when to use which
+- the **running example** for the next lectures: the Hochschule – starting with tiny data
+- how to add libraries to a project with **Mill**
 - how to read, write and list files with **os-lib**
-- the common **text formats**: CSV, JSON, YAML, XML – and when to use which
-- how to **parse** CSV by hand and GPX (XML) with **scala-xml**
-- how to save and load **JSON** with **uPickle**
-- how to handle broken files with `Try` (Lecture 15)
+- how to **write** the same data as CSV, JSON, YAML and XML
+- how to **parse** the four formats again – and handle broken files with `Try` (Lecture 15)
 
 ---
 
 <!-- _class: kapitel -->
 
 ## 1
-# The Sailing Logbook
-
-One example, six lectures
-
----
-
-# saillog: What We Build
-
-- A **logbook** for the trips (*Törns*) of HTWG's training boats on Lake Constance: the motorboat **Dock** and the keelboat **X99 Expresso**
-- Boats, crew, trips – and for every trip a **GPS track**
-- Six steps, one per lecture:
-
-| Lecture | Step | Tag |
-|---|---|---|
-| 19 | read tracks from files, save as JSON | `v19-files` |
-| 20 | store everything in a database | `v20-db` |
-| 21 | offer it as a web service (REST) | `v21-http` |
-| 22 | HTML pages for people | `v22-html` |
-| 23 | make them look good with CSS | `v23-css` |
-| 24 | type-safe HTML templates | `v24-templates` |
-
----
-
-# Getting the Code
-
-```bash
-git clone <course repo>/saillog
-cd saillog
-git checkout v19-files
-sbt "runMain saillog.lecture19"
-```
-
-- Every lecture has a **tag** – jump to any state with `git checkout`
-- `git diff v19-files v20-db` shows exactly what changed (Lecture 11)
-- Requirements: **JDK 17+**, **Scala 3.9.0**, sbt
-
----
-
-# Branches: main, dev, feature
-
-```text
-*   Release v20-db                         (main, tag v20-db)
-|\
-| *   Merge feature/20-db into dev          (dev)
-| |\
-| | * Add SQLite repository with ScalaSql   (feature/20-db)
-| | * Add LogbookRepository trait
-| |/
-* | Release v19-files                       (main, tag v19-files)
-```
-
-- `main`: only finished lecture states, each with a **tag**
-- `dev`: integration branch; every lecture starts as `feature/NN-...` off `dev`
-- Done → `git merge --no-ff` into `dev`, then `dev` into `main`, then `git tag`
-- Feature branches stay: `git checkout feature/20-db` shows the small steps
-
----
-
-# The Domain Model
-
-```scala
-enum BoatKind derives ReadWriter:
-  case Motorboat, Keelboat, Catamaran
-
-enum Role derives ReadWriter:
-  case Skipper, Crew
-
-case class Boat(id: Int, name: String, kind: BoatKind) derives ReadWriter
-case class CrewMember(name: String, role: Role) derives ReadWriter
-case class TrackPoint(lat: Double, lon: Double, time: Instant) derives ReadWriter
-
-case class Trip(id: Int, boatId: Int, date: LocalDate, title: String,
-                crew: List[CrewMember], track: List[TrackPoint]) derives ReadWriter
-```
-
-- Value objects and entities from Lecture 17
-- `derives ReadWriter`: as in Lecture 17 – generates the JSON conversion (uPickle, later in this lecture)
-
----
-
-# Distance: the Haversine Formula
-
-```scala
-object Geo:
-  val EarthRadiusNm = 3440.065
-
-  def haversineNm(a: TrackPoint, b: TrackPoint): Double =
-    val dLat = math.toRadians(b.lat - a.lat)
-    val dLon = math.toRadians(b.lon - a.lon)
-    val h = math.pow(math.sin(dLat / 2), 2) +
-      math.cos(math.toRadians(a.lat)) * math.cos(math.toRadians(b.lat)) *
-      math.pow(math.sin(dLon / 2), 2)
-    2 * EarthRadiusNm * math.asin(math.sqrt(h))
-
-  def distanceNm(track: List[TrackPoint]): Double =
-    track.zip(track.drop(1)).map(haversineNm).sum
-```
-
-- Great-circle distance in **nautical miles**; `track.zip(track.drop(1))`: neighbouring pairs
-
-$$a = \sin^2\frac{\Delta\varphi}{2} + \cos\varphi_1\cos\varphi_2\sin^2\frac{\Delta\lambda}{2},\quad c = 2\,\operatorname{atan2}(\sqrt{a},\sqrt{1-a}),\quad d = R\cdot c$$
-
-- $R$ = 3440.065 nm (Earth radius); the code uses the equivalent $c = 2\arcsin\sqrt{a}$
-
----
-
-# Statistics with Collections
-
-```scala
-object Stats:
-  def nmPerBoat(trips: List[Trip]): Map[Int, Double] =
-    trips.groupMapReduce(_.boatId)(t => Geo.distanceNm(t.track))(_ + _)
-
-  def nmPerSeason(trips: List[Trip]): Map[Int, Double] =
-    trips.groupMapReduce(_.date.getYear)(t => Geo.distanceNm(t.track))(_ + _)
-
-  def hours(t: Trip): Double =
-    Duration.between(t.track.head.time, t.track.last.time).toSeconds / 3600.0
-
-  def avgSpeedKn(t: Trip): Double = Geo.distanceNm(t.track) / hours(t)
-```
-
-- `groupMapReduce`: group, map each element, combine per group (Lecture 12)
-- Speed in **knots** = nautical miles per hour
-
----
-
-<!-- _class: kapitel -->
-
-## 2
-# Working with Files
-
-os-lib
-
----
-
-# Files: Why a Library?
-
-- Java offers `java.io.File` and `java.nio.file.Files` – powerful, but verbose
-- **os-lib** (Li Haoyi) wraps them in a small, Scala-friendly API
-- Paths are **values** of type `os.Path`, not strings
-
-```scala
-//> using scala 3.9.0
-//> using dep com.lihaoyi::os-lib:0.11.8
-```
-
-```scala
-"com.lihaoyi" %% "os-lib" % "0.11.8"     // build.sbt
-```
-
----
-
-# Paths
-
-```scala
-val data = os.pwd / "data"              // current directory + "data"
-val gpx  = data / "konstanz-meersburg.gpx"
-
-gpx.last          // "konstanz-meersburg.gpx"
-gpx.ext           // "gpx"
-gpx / os.up       // back to data
-os.home           // your home directory
-```
-
-- Separators differ: Unix/Linux/macOS `data/track.gpx`, Windows `data\track.gpx` – in a string literal `"data\\track.gpx"` (hence the double backslash)
-- Hard-coded separators or `+` concatenation break on the other system – let the library build the path:
-
-```scala
-java.nio.file.Paths.get("data", "track.gpx")         // plain Java
-"data" + java.io.File.separator + "track.gpx"        // works, but clumsy
-os.pwd / "data" / "konstanz-meersburg.gpx"           // os-lib: right separator per OS
-```
-
----
-
-# Reading, Writing, Listing
-
-```scala
-os.read(gpx)                        // whole file as String
-os.read.lines(csv)                  // IndexedSeq[String]
-os.write.over(file, "text")         // create or overwrite
-os.exists(file)                     // Boolean
-os.remove(file)
-os.list(data)                       // all entries of a directory
-```
-
-- One function per task, all in the `os` object
-- `os.write` fails if the file exists – `os.write.over` replaces it
-- Errors are **exceptions** → wrap in `Try` when the file may be broken
-
----
-
-# Importing a Whole Folder
-
-```scala
-for file <- os.list(data).filter(f => f.ext == "gpx" || f.ext == "csv") do
-  val track = if file.ext == "gpx" then Gpx.read(file) else Csv.read(file)
-  track.fold(
-    err => println(s"${file.last}: FAILED (${err.getMessage})"),
-    pts => println(f"${file.last}: ${pts.size} points, ${Geo.distanceNm(pts)}%.2f nm"))
-```
-
-```text
-abendrunde.csv: 3 points, 4.75 nm
-kaputt.gpx: FAILED (For input string: "47,66")
-konstanz-meersburg.gpx: 4 points, 4.39 nm
-```
-
-- `Gpx.read` and `Csv.read` return `Try[List[TrackPoint]]`
-- `fold`: one function for `Failure`, one for `Success`
-
----
-
-<!-- _class: kapitel -->
-
-## 3
 # File Formats
 
 CSV, JSON, YAML and XML
@@ -271,40 +53,66 @@ When writing data to a file, it makes sense to use a standard format:
 - **YAML** (YAML Ain't Markup Language): indentation-based, used for configuration files
 - **XML** (Extensible Markup Language): tags define the structure. Verbose but flexible, can be validated against a grammar
 
+- All four are **text**: you can open them in any editor
+- We look at each format with the same small piece of data
+
+---
+
+# Our Example: The Hochschule
+
+```scala
+case class Student(matrikel: Int, name: String, program: String)
+
+case class Course(title: String, professor: String, ects: Int, students: List[Student])
+```
+
+- The **Hochschule** from earlier semesters: `Professor`, `Student`, `Course`, `Room`
+- Today a **Star Wars** theme, as in earlier lectures: the students are Padawans, the professor is **Yoda**
+- Today only the **smallest model** that shows the formats: students and one course
+- The full domain model comes in a later lecture
+- Data used on the next slides:
+  - **Luke Skywalker** (12345, AIN), **Mace Windu** (23456, AIN),
+    **Obi-Wan Kenobi** (34567, KIB), **Qui-Gon Jinn** (45678, KIB)
+  - the course **Programmiertechnik I**, Yoda, 6 ECTS
+
 ---
 
 # CSV
 
 ```text
-time,lat,lon
-2026-07-02T14:00:00Z,47.6603,9.1758
-2026-07-02T14:30:00Z,47.6450,9.2300
-2026-07-02T15:00:00Z,47.6603,9.1758
+matrikel,name,program
+12345,Luke Skywalker,AIN
+23456,Mace Windu,AIN
+34567,Obi-Wan Kenobi,KIB
+45678,Qui-Gon Jinn,KIB
 ```
 
 - The first row is the **header**, defining the columns
-- Each following row is one record – here one **track point**
-- Many GPS apps export tracks as CSV
-- Pitfalls: commas inside values, `;` instead of `,`, decimal comma `47,66`
+- Each following row is one record – here one **student**
+- Spreadsheets (Excel, Numbers) open and save CSV
+- Pitfalls: commas inside values (`Skywalker, Luke`), `;` instead of `,`, decimal comma
 
 ---
 
-# Parsing CSV
+# JSON
 
-```scala
-object Csv:
-  def parse(lines: Seq[String]): List[TrackPoint] =
-    lines.drop(1).map(_.split(",")).collect {
-      case Array(t, lat, lon) =>
-        TrackPoint(lat.toDouble, lon.toDouble, Instant.parse(t))
-    }.toList
-
-  def read(file: os.Path): Try[List[TrackPoint]] = Try(parse(os.read.lines(file)))
+```json
+{
+  "title": "Programmiertechnik I",
+  "professor": "Yoda",
+  "ects": 6,
+  "students": [
+    { "matrikel": 12345, "name": "Luke Skywalker", "program": "AIN" },
+    { "matrikel": 23456, "name": "Mace Windu", "program": "AIN" },
+    { "matrikel": 34567, "name": "Obi-Wan Kenobi", "program": "KIB" },
+    { "matrikel": 45678, "name": "Qui-Gon Jinn", "program": "KIB" }
+  ]
+}
 ```
 
-- `drop(1)` skips the header
-- `collect` with a **pattern** keeps only rows with exactly three fields (Lecture 9)
-- `Try` turns a `NumberFormatException` into a `Failure` (Lecture 15)
+- Objects `{}` with key-value pairs, arrays `[]`
+- Values: string, number, boolean, `null`, object, array
+- The standard for **data exchange** on the web (Lecture 21)
 
 ---
 
@@ -314,15 +122,16 @@ object Csv:
 <div markdown="1">
 
 ```yaml
-boats:
-  - id: 1
-    name: Dock
-    kind: Motorboat
-  - id: 2
-    name: X99 Expresso
-    kind: Keelboat
-# a comment
-season: 2026
+title: Programmiertechnik I
+professor: Yoda
+ects: 6          # a comment
+students:
+  - matrikel: 12345
+    name: Luke Skywalker
+    program: AIN
+  - matrikel: 23456
+    name: Mace Windu
+    program: AIN
 ```
 
 </div>
@@ -334,29 +143,10 @@ season: 2026
 - `#` is a comment
 - Basic types: string, number, boolean, map, sequence
 - Typical use: **configuration** (CI pipelines, Docker Compose)
-- Not used in saillog
+- A superset of JSON: the same data, less punctuation
 
 </div>
 </div>
-
----
-
-# JSON
-
-```json
-{
-  "id": 1,
-  "boatId": 1,
-  "date": "2026-06-14",
-  "title": "Konstanz – Meersburg",
-  "crew": [ { "name": "Marko", "role": "Skipper" } ],
-  "track": [ { "lat": 47.6603, "lon": 9.1758, "time": "2026-06-14T10:00:00Z" } ]
-}
-```
-
-- Objects `{}` with key-value pairs, arrays `[]`
-- Values: string, number, boolean, `null`, object, array
-- The standard for **data exchange** on the web (Lecture 21)
 
 ---
 
@@ -364,48 +154,34 @@ season: 2026
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<boats>
-  <boat id="1">
-    <name>Dock</name>
-    <kind>Motorboat</kind>
-  </boat>
-</boats>
+<course>
+  <title>Programmiertechnik I</title>
+  <professor>Yoda</professor>
+  <ects>6</ects>
+  <students>
+    <student matrikel="12345">
+      <name>Luke Skywalker</name>
+      <program>AIN</program>
+    </student>
+  </students>
+</course>
 ```
 
 - **Tags** with opening and closing elements, nested as a tree
-- **Attributes** inside the opening tag: `id="1"`
+- **Attributes** inside the opening tag: `matrikel="12345"`
 - The declaration `<?xml ...?>` names version and encoding
 - Grammars (XSD) allow validation – used for large, automated processing
 
 ---
 
-# GPX: GPS Tracks in XML
-
-```xml
-<gpx version="1.1" creator="saillog" xmlns="http://www.topografix.com/GPX/1/1">
-  <trk><name>Konstanz – Meersburg</name><trkseg>
-    <trkpt lat="47.6603" lon="9.1758"><time>2026-06-14T10:00:00Z</time></trkpt>
-    <trkpt lat="47.6645" lon="9.2050"><time>2026-06-14T10:20:00Z</time></trkpt>
-    <trkpt lat="47.6800" lon="9.2400"><time>2026-06-14T10:45:00Z</time></trkpt>
-    <trkpt lat="47.6935" lon="9.2710"><time>2026-06-14T11:10:00Z</time></trkpt>
-  </trkseg></trk>
-</gpx>
-```
-
-- **GPX** = GPS Exchange Format, exported by every GPS device and app
-- Position as **attributes**, time as **child element**
-- File `data/konstanz-meersburg.gpx` in the repo
-
----
-
 # Use Cases
 
-| Format | Typical use | In saillog |
+| Format | Typical use | In the Hochschule |
 |---|---|---|
-| CSV | spreadsheets, simple exports | track import |
-| JSON | web APIs, data exchange, documents | logbook file, REST API |
-| YAML | configuration | – |
-| XML | documents, standards with a grammar | GPX tracks, HTML (Lecture 22) |
+| CSV | spreadsheets, simple exports | list of students, exported from a campus system |
+| JSON | web APIs, data exchange, documents | a course with its students, REST API (Lecture 21) |
+| YAML | configuration | course settings, timetable configuration |
+| XML | documents, standards with a grammar | a course with its students; HTML (Lecture 22) |
 
 - You rarely choose freely: the **other side** (device, service, tool) decides
 - Rule of thumb: **read** what you get, **write** JSON
@@ -414,69 +190,150 @@ season: 2026
 
 <!-- _class: kapitel -->
 
-## 4
-# Parsing XML and JSON
+## 2
+# Working with Files
 
-scala-xml and uPickle
-
----
-
-# scala-xml
-
-- Until Scala 2.12, XML was part of the standard library
-- Since then it is a **separate module** – also in Scala 3
-
-```scala
-//> using dep org.scala-lang.modules::scala-xml:2.5.0
-```
-
-```scala
-"org.scala-lang.modules" %% "scala-xml" % "2.5.0"     // build.sbt
-```
-
-| Expression | Meaning |
-|---|---|
-| `XML.loadString(s)` | parse a string into a tree |
-| `doc \\ "trkpt"` | all `trkpt` elements, at any depth |
-| `p \ "time"` | direct children named `time` |
-| `p \@ "lat"` | value of the attribute `lat` |
+os-lib and Mill
 
 ---
 
-# Parsing GPX
+# Files: Why a Library?
+
+- Java offers `java.io.File` and `java.nio.file.Files` – powerful, but verbose
+- **os-lib** (Li Haoyi) wraps them in a small, Scala-friendly API
+- Paths are **values** of type `os.Path`, not strings
 
 ```scala
-object Gpx:
-  def parse(xml: String): List[TrackPoint] =
-    val doc = XML.loadString(xml)
-    (doc \\ "trkpt").map { p =>
-      TrackPoint((p \@ "lat").toDouble, (p \@ "lon").toDouble,
-                 Instant.parse((p \ "time").text))
-    }.toList
-
-  def read(file: os.Path): Try[List[TrackPoint]] = Try(parse(os.read(file)))
+//> using scala 3.9.0
+//> using dep com.lihaoyi::os-lib:0.11.8
 ```
 
-- Eight lines for a real-world format
-- We ignore everything we do not need: names, elevation, extensions
-- `Instant.parse`: ISO-8601 timestamps such as `2026-06-14T10:00:00Z`
+```scala
+mvn"com.lihaoyi::os-lib:0.11.8"     // Mill: build.mill
+```
 
 ---
 
-# Broken Files
+<style scoped>
+section { font-size: 20px; }
+pre { font-size: 15px; }
+</style>
 
-```xml
-<trkpt lat="47,66" lon="9.17"><time>2026-06-14T10:00:00Z</time></trkpt>
-```
+# Mill: Adding the Libraries
+
+In `build.mill` – as in Lecture 18:
 
 ```scala
-Gpx.read(data / "kaputt.gpx")
-// Failure(java.lang.NumberFormatException: For input string: "47,66")
+package build
+import mill.*, scalalib.*
+
+object files extends ScalaModule:
+  def scalaVersion = "3.9.0"
+  def mvnDeps = Seq(
+    mvn"com.lihaoyi::os-lib:0.11.8",             // files and paths
+    mvn"com.lihaoyi::upickle:4.4.3",             // JSON
+    mvn"org.virtuslab::scala-yaml:0.3.3",        // YAML
+    mvn"org.scala-lang.modules::scala-xml:2.5.0" // XML
+  )
 ```
 
-- Real files are often broken: decimal comma, missing `<time>`, cut off
-- `Try` keeps the program running and tells us **which** file failed
-- Never let one bad file crash the whole import
+- `::` for **Scala** libraries – Mill adds the suffix `_3` for you
+- `./mill files.compile` downloads the libraries from Maven Central
+- `./mill files.run` runs the `@main` method
+- In the course repository the module is `pr1.filesAndFormats`: `./mill pr1.filesAndFormats.run`
+
+---
+
+# Paths
+
+```scala
+val data     = os.pwd / "data"              // current directory + "data"
+val students = data / "students.csv"
+
+students.last      // "students.csv"
+students.ext       // "csv"
+students / os.up   // back to data
+os.home            // your home directory
+```
+
+- Separators differ: Unix/Linux/macOS `data/students.csv`, Windows `data\students.csv` – in a string literal `"data\\students.csv"` (hence the double backslash)
+- Hard-coded separators or `+` concatenation break on the other system – let the library build the path:
+
+```scala
+java.nio.file.Paths.get("data", "students.csv")         // plain Java
+"data" + java.io.File.separator + "students.csv"        // works, but clumsy
+os.pwd / "data" / "students.csv"                        // os-lib: right separator per OS
+```
+
+---
+
+# Reading, Writing, Listing
+
+```scala
+os.read(file)                       // whole file as String
+os.read.lines(file)                 // IndexedSeq[String]
+os.write.over(file, "text")         // create or overwrite
+os.exists(file)                     // Boolean
+os.remove(file)
+os.list(data)                       // all entries of a directory
+```
+
+- One function per task, all in the `os` object
+- `os.write` fails if the file exists – `os.write.over` replaces it
+- `createFolders = true` creates missing folders on the way
+- Errors are **exceptions** → wrap in `Try` when the file may be broken
+
+---
+
+<!-- _class: kapitel -->
+
+## 3
+# Writing Files
+
+The same data as CSV, JSON, YAML and XML
+
+---
+
+# Writing: One Pattern for All Formats
+
+```scala
+def write(data: A, file: os.Path): Unit =
+  os.write.over(file, render(data), createFolders = true)
+```
+
+| Format | `render(data)` | Library |
+|---|---|---|
+| CSV | header line + one line per student | plain Scala |
+| JSON | `write(course, indent = 2)` | uPickle |
+| YAML | `course.asYaml` | scala-yaml |
+| XML | `PrettyPrinter(80, 2).format(toXml(course))` | scala-xml |
+
+- Step 1: turn the data into a **String** in the target format
+- Step 2: `os.write.over` puts the String into a file
+- Same data, same two steps – only `render` differs
+
+---
+
+# Writing CSV
+
+```scala
+object Csv:
+  def header: String = "matrikel,name,program"
+
+  def line(s: Student): String = s"${s.matrikel},${s.name},${s.program}"
+
+  def write(students: List[Student], file: os.Path): Unit =
+    os.write.over(file, (header :: students.map(line)).mkString("\n") + "\n",
+                  createFolders = true)
+```
+
+```text
+matrikel,name,program
+12345,Luke Skywalker,AIN
+```
+
+- `header :: students.map(line)`: the header row first, then one line per student
+- `mkString("\n")` joins the lines; a final `"\n"` ends the last line
 
 ---
 
@@ -489,100 +346,308 @@ Gpx.read(data / "kaputt.gpx")
 ```scala
 import upickle.default.*
 
-case class Boat(id: Int, name: String, kind: BoatKind) derives ReadWriter
+case class Student(matrikel: Int, name: String, program: String) derives ReadWriter
 
-write(Boat(1, "Dock", BoatKind.Motorboat))
-// {"id":1,"name":"Dock","kind":"Motorboat"}
-
-read[Boat]("""{"id":1,"name":"Dock","kind":"Motorboat"}""")
-// Boat(1,Dock,Motorboat)
+write(Student(12345, "Luke Skywalker", "AIN"))
+// {"matrikel":12345,"name":"Luke Skywalker","program":"AIN"}
 ```
 
+- uPickle is by **Li Haoyi**, like os-lib
 - `derives ReadWriter` as introduced in Lecture 17 – here it pays off: no conversion code by hand
 - Field names become JSON keys
+- Nested case classes and lists work as well: `Course` contains `List[Student]`
 
 ---
 
-# Types uPickle Does Not Know
+# Writing JSON
 
 ```scala
-given ReadWriter[Instant]   = readwriter[String].bimap(_.toString, Instant.parse)
-given ReadWriter[LocalDate] = readwriter[String].bimap(_.toString, LocalDate.parse)
-```
+case class Course(title: String, professor: String, ects: Int, students: List[Student])
+    derives ReadWriter
 
-- uPickle has instances for numbers, strings, collections, `Option`, case classes …
-- … but not for `java.time.Instant` or `LocalDate`
-- `bimap`: reuse the `String` instance, convert **to** and **from** string
-- A `given` instance for our own needs – as in Lecture 17 (`given`) and 18
-
----
-
-# Saving and Loading the Logbook
-
-```scala
 object Json:
-  def save(file: os.Path, trips: List[Trip]): Unit =
-    os.write.over(file, write(trips, indent = 2))
-
-  def load(file: os.Path): List[Trip] =
-    read[List[Trip]](os.read(file))
+  def write(course: Course, file: os.Path): Unit =
+    os.write.over(file, upickle.default.write(course, indent = 2), createFolders = true)
 ```
 
-```scala
-Json.save(os.pwd / "logbook.json", trips)
-val back = Json.load(os.pwd / "logbook.json")
-println(s"JSON round trip ok: ${back == trips}")    // true
+```json
+{
+  "title": "Programmiertechnik I",
+  "professor": "Yoda",
+  "ects": 6,
+  "students": [ { "matrikel": 12345, ... } ]
+}
 ```
 
-- **Round trip**: `read(write(x)) == x` – the best test for any format
-- Case classes compare by value, so `==` checks every field
+- `indent = 2`: readable output instead of one long line
 
 ---
 
-# The Whole Program
+# scala-yaml: YAML for Case Classes
+
+```scala
+//> using dep org.virtuslab::scala-yaml:0.3.3
+```
+
+```scala
+import org.virtuslab.yaml.*
+
+case class Student(matrikel: Int, name: String, program: String)
+    derives ReadWriter, YamlCodec
+
+object Yaml:
+  def write(course: Course, file: os.Path): Unit =
+    os.write.over(file, course.asYaml, createFolders = true)
+```
+
+- **scala-yaml** (VirtusLab): a Scala 3 library, same idea as uPickle
+- `derives YamlCodec` generates the conversion from and to YAML
+- `course.asYaml` returns the YAML text as a `String`
+
+---
+
+<style scoped>
+section { font-size: 20px; }
+pre { font-size: 15px; }
+</style>
+
+# Writing XML
+
+```scala
+//> using dep org.scala-lang.modules::scala-xml:2.5.0
+```
+
+```scala
+import scala.xml.*
+
+def el(name: String, kids: Node*): Elem =
+  Elem(null, name, Null, TopScope, true, kids*)
+
+def el(name: String, attr: (String, String), kids: Node*): Elem =
+  Elem(null, name, UnprefixedAttribute(attr._1, attr._2, Null), TopScope, true, kids*)
+
+def toXml(s: Student): Elem =
+  el("student", "matrikel" -> s.matrikel.toString,
+    el("name", Text(s.name)), el("program", Text(s.program)))
+```
+
+- Scala 3 has **no XML literals**, so a small `el` helper builds the tree
+- `toXml` for `Course` nests these the same way; then `os.write.over` as before
+
+---
+
+# The Four Files
 
 ```scala
 @main def lecture19(): Unit =
-  // ... import all files (slide "Importing a Whole Folder") ...
-  Json.save(os.pwd / "logbook.json", trips)
-  val back = Json.load(os.pwd / "logbook.json")
-  println(s"JSON round trip ok: ${back == trips}")
-  println(f"nm per boat: ${Stats.nmPerBoat(trips)}")
-  println(f"avg speed trip 1: ${Stats.avgSpeedKn(trips.head)}%.1f kn")
+  val data = os.pwd / "data"
+
+  Csv.write(pt1.students, data / "students.csv")
+  Json.write(pt1, data / "course.json")
+  Yaml.write(pt1, data / "course.yaml")
+  Xml.write(pt1, data / "course.xml")
+
+  println(os.list(data).filter(os.isFile).map(_.last).sorted.mkString(", "))
+  // course.json, course.xml, course.yaml, students.csv
+```
+
+- `pt1`: the `Course` with Luke, Mace, Obi-Wan and Qui-Gon
+- Four formats written with the same two steps
+- Run it: `./mill pr1.filesAndFormats.run`
+
+---
+
+<!-- _class: kapitel -->
+
+## 4
+# Parsing Files
+
+From text back to case classes
+
+---
+
+# Parsing CSV
+
+```scala
+object Csv:
+  def parse(lines: Seq[String]): List[Student] =
+    lines.drop(1).map(_.split(",")).collect {
+      case Array(matrikel, name, program) =>
+        Student(matrikel.trim.toInt, name.trim, program.trim)
+    }.toList
+
+  def read(file: os.Path): Try[List[Student]] = Try(parse(os.read.lines(file)))
+```
+
+- `drop(1)` skips the header
+- `collect` with a **pattern** keeps only rows with exactly three fields (Lecture 9)
+- `Try` turns a `NumberFormatException` into a `Failure` (Lecture 15)
+
+---
+
+# Parsing JSON
+
+```scala
+object Json:
+  def read(file: os.Path): Try[Course] =
+    Try(upickle.default.read[Course](os.read(file)))
+```
+
+```scala
+Json.read(data / "course.json")
+// Success(Course(Programmiertechnik I,Yoda,6,List(Student(12345,Luke Skywalker,AIN), ...)))
+```
+
+- `read[Course](text)`: the type parameter says **what** to parse
+- The same `derives ReadWriter` that writes JSON also reads it
+- No parsing code by hand – a missing or wrong field becomes an exception
+
+---
+
+# Parsing YAML
+
+```scala
+object Yaml:
+  def read(file: os.Path): Either[YamlError, Course] =
+    os.read(file).as[Course]
+```
+
+```scala
+Yaml.read(data / "course.yaml")
+// Right(Course(Programmiertechnik I,Yoda,6,List(Student(12345,Luke Skywalker,AIN), ...)))
+```
+
+- `text.as[Course]` parses YAML into a `Course`
+- scala-yaml returns an **`Either`**: `Left(error)` or `Right(value)` – no exception
+- `.toTry` converts it to a `Try` if you want the same style as before
+
+---
+
+<style scoped>
+section { font-size: 20px; }
+pre { font-size: 15px; }
+</style>
+
+# Parsing XML
+
+```scala
+object Xml:
+  def parse(xml: String): Course =
+    val doc = XML.loadString(xml)
+    val students = (doc \\ "student").map { s =>
+      Student((s \@ "matrikel").toInt, (s \ "name").text, (s \ "program").text)
+    }.toList
+    Course((doc \ "title").text, (doc \ "professor").text,
+           (doc \ "ects").text.toInt, students)
+
+  def read(file: os.Path): Try[Course] = Try(parse(os.read(file)))
+```
+
+| Expression | Meaning |
+|---|---|
+| `XML.loadString(s)` | parse a string into a tree |
+| `doc \\ "student"` | all `student` elements, at any depth |
+| `s \ "name"` | direct children named `name` |
+| `s \@ "matrikel"` | value of the attribute `matrikel` |
+
+---
+
+# Broken Files
+
+```scala
+Csv.read(broken / "students.csv")      // matrikel "12a45"
+// Failure(java.lang.NumberFormatException: For input string: "12a45")
+
+Json.read(broken / "course.json")      // "ects": "six"
+// Failure(upickle.core.TraceVisitor$TraceException: $['ects'])
+
+Yaml.read(broken / "course.yaml")      // ects: [6   (bracket never closed)
+// Left(org.virtuslab.yaml.ParseError$ExpectedTokenKind: Expected FlowSequenceEnd ...)
+
+Xml.read(broken / "course.xml")        // <course><title>...  (tag never closed)
+// Failure(org.xml.sax.SAXParseException: XML document structures must start and end ...)
+```
+
+- Real files are often broken: wrong number, missing field, cut off
+- `Try` and `Either` keep the program running and tell us **which** file failed
+- Never let one bad file crash the whole import
+
+---
+
+<style scoped>
+section { font-size: 20px; }
+pre { font-size: 15px; }
+</style>
+
+# Importing a Whole Folder
+
+```scala
+for file <- os.list(data).filter(os.isFile).sortBy(_.last) do
+  val result = file.ext match
+    case "csv"  => Csv.read(file).map(students => s"${students.size} students")
+    case "json" => Json.read(file).map(course => s"course ${course.title}")
+    case "yaml" => Yaml.read(file).toTry.map(course => s"course ${course.title}")
+    case "xml"  => Xml.read(file).map(course => s"course ${course.title}")
+    case other  => Failure(IllegalArgumentException(s"unknown format: $other"))
+  result.fold(
+    err => println(s"${file.last}: FAILED (${err.getMessage})"),
+    ok  => println(s"${file.last}: $ok"))
 ```
 
 ```text
+course.json: course Programmiertechnik I
+course.xml: course Programmiertechnik I
+course.yaml: course Programmiertechnik I
+students.csv: 4 students
+```
+
+- The file **extension** decides which parser is used; `fold`: one function for `Failure`, one for `Success`
+
+---
+
+# Round Trip
+
+```scala
+println(s"CSV round trip ok:  ${Csv.read(data / "students.csv").toOption.contains(pt1.students)}")
+println(s"JSON round trip ok: ${Json.read(data / "course.json").toOption.contains(pt1)}")
+println(s"YAML round trip ok: ${Yaml.read(data / "course.yaml").toOption.contains(pt1)}")
+println(s"XML round trip ok:  ${Xml.read(data / "course.xml").toOption.contains(pt1)}")
+```
+
+```text
+CSV round trip ok:  true
 JSON round trip ok: true
-nm per boat: Map(1 -> 4.393303678701589, 2 -> 4.753595337995797)
-avg speed trip 1: 3.8 kn
+YAML round trip ok: true
+XML round trip ok:  true
 ```
+
+- **Write, then read**: you get the same data back – case classes compare by value (Lecture 8)
+- A simple, convincing test for every storage format
 
 ---
 
-# Project Layout at `v19-files`
+# Project Layout
 
 ```text
-saillog/
-  build.sbt                 Scala 3.9.0, os-lib, upickle, scala-xml
-  data/                     konstanz-meersburg.gpx, abendrunde.csv, kaputt.gpx
-  src/main/scala/saillog/
-    model/  Model.scala  Geo.scala  Stats.scala
-    io/     Gpx.scala    Csv.scala  Json.scala
-    Lecture19.scala
+hochschule/
+  build.mill                Scala 3.9.0, os-lib, upickle, scala-yaml, scala-xml
+  data/                     students.csv, course.json, course.yaml, course.xml
+  src/main/scala/pr1/files/
+    Hochschule.scala        Student, Course, Csv, Json, Yaml, Xml, lecture19
 ```
 
-- `model`: the domain – knows nothing about files
-- `io`: formats – knows the model, but not where data comes from
-- Separation that pays off in the next lectures
+- Code in the course repository: `src/main/scala/pr1/19-Files and File Formats/`
+- One object per format (`Csv`, `Json`, `Yaml`, `Xml`), each with `write` and `read`
+- The model (`Student`, `Course`) knows nothing about files – the formats know the model
 
 ---
 
-# Outlook: Is a JSON File Enough?
+# Outlook: Is a File Enough?
 
-- Every change **reads and rewrites** the whole `logbook.json`
-- 10,000 trips? Two people saving at the same time?
-- "Nautical miles per boat in 2026" – must load **everything**
-- Next lecture: put the logbook into a **database** – behind an interface, so that the JSON file stays as one option
+- Every change **reads and rewrites** the whole `course.json`
+- 10,000 students? Two people saving at the same time?
+- "All AIN students of all courses" – must load **everything**
+- Next lecture: **databases** – data management with queries, instead of one file
 
 ---
 
@@ -594,13 +659,14 @@ section { font-size: 20px; }
 
 # Summary
 
-- saillog: boats, crew, trips with GPS tracks – our example until Lecture 24
+- Four text formats: **CSV** for tables, **JSON** for exchange, **YAML** for configuration, **XML** for documents
+- Running example: the Hochschule – first only `Student` and `Course`
+- Mill: `mvnDeps` with os-lib, uPickle, scala-yaml and scala-xml
 - os-lib: `os.Path`, `os.read`, `os.write.over`, `os.list`
-- Formats: **CSV** for tables, **JSON** for exchange, **YAML** for configuration, **XML** for documents and standards like GPX
-- CSV by hand: `split` + pattern matching; XML with scala-xml: `\\`, `\`, `\@`
-- uPickle: `derives ReadWriter`, own `given` for `Instant`, round trip test
-- `Try` for broken files
-- Haversine distance in nautical miles, statistics with `groupMapReduce`
+- Writing: turn the data into a `String` – CSV by hand, `write` (uPickle), `asYaml` (scala-yaml), `toXml` (scala-xml) – then `os.write.over`
+- Parsing: CSV with `split` + pattern matching, `read[Course]`, `as[Course]`, and `\\` / `\@` for XML
+- `derives ReadWriter` and `derives YamlCodec`: no conversion code by hand
+- `Try` and `Either` for broken files; a round trip tests every format
 
 ---
 
@@ -608,12 +674,12 @@ section { font-size: 20px; }
 
 # Task
 
-- Check out `v19-files` and run `sbt "runMain saillog.lecture19"`
-- Export one of your own tracks (phone app, Strava, …) as GPX and add it to `data/`
-- Write `Stats.longestTrip(trips: List[Trip]): Option[Trip]`
+- Run `./mill pr1.filesAndFormats.run` and open the four files in `data/`
+- Add a case class `Room(name: String, seats: Int)` with three rooms
+- Write the rooms as `rooms.csv`, `rooms.json`, `rooms.yaml` and `rooms.xml`
+- Read them back and check the **round trip**
 - Make the CSV parser accept `;` as separator as well
-- Bonus: print the top speed between two neighbouring track points
-
+- Bonus: extend the folder import – print a **summary** of how many files were read and how many failed
 
 ---
 
@@ -622,7 +688,7 @@ table { font-size: 0.72em; }
 th, td { padding: 4px 12px; white-space: nowrap; }
 </style>
 
-# Project Ideas in This Style
+# Project Ideas
 
 Examples for your own project. Your own idea in the same style is just as welcome:
 

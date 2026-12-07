@@ -9,6 +9,7 @@
 //   ./mill pr1.debuggingAndLogging.test
 //   ./mill pr1.debuggingAndLogging.run
 //   ./mill pr1.domainDrivenDesign.run   (and runMain pr1.ddd.basics.basics)
+//   ./mill pr1.filesAndFormats.run      (writes and reads data/students.csv, course.json, course.yaml, course.xml)
 //   ./mill pr1.algebra.runMain pr1.algebra.biology.biology   (also chemistry, business, structures)
 // Worksheets (*.worksheet.sc) are evaluated by Metals, not compiled by Mill.
 package build
@@ -73,5 +74,15 @@ object pr1 extends Module {
   object algebra extends Lecture {
     def folder = "18-Algebra" // one sub-folder per domain: biology/, chemistry/, business/, structures/
     def mvnDeps = Seq(mvn"org.typelevel::spire:0.18.0")
+  }
+  object filesAndFormats extends Lecture {
+    def folder = "19-Files and File Formats"
+    def mvnDeps = Seq(
+      mvn"com.lihaoyi::os-lib:0.11.8",
+      mvn"com.lihaoyi::upickle:4.4.3",
+      mvn"org.virtuslab::scala-yaml:0.3.3",
+      mvn"org.scala-lang.modules::scala-xml:2.5.0"
+    )
+    def mainClass = Some("pr1.files.lecture19")
   }
 }

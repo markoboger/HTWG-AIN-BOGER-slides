@@ -12,7 +12,7 @@ _footer: ""
 ## Programmiertechnik I
 # Lecture 20: Databases
 
-<p class="small">Running example: saillog · git tag <code>v20-db</code> · branch <code>feature/20-db</code></p>
+<p class="small">Running example: the Hochschule (Star Wars) · git tag <code>v20-db</code> · branch <code>feature/20-db</code></p>
 
 ---
 
@@ -45,12 +45,12 @@ From files to data management
 
 ---
 
-# The Problem with `logbook.json`
+# The Problem with `hochschule.json`
 
 - Every change **reads and rewrites** the whole file
 - Two programs saving at the same time → one change is **lost**
 - A crash in the middle of `write` → a **broken** file
-- "Nautical miles per boat in 2026" → load **everything** into memory
+- "All AIN students of all courses" → load **everything** into memory
 - What we want:
   - change small parts, safely (**transactions**)
   - ask questions without loading everything (**queries**)
@@ -82,16 +82,16 @@ One interface, many storages
 # Repository: the Idea
 
 - The rest of the program should **not care** where data lives
-- A **repository** offers domain operations: "all boats", "add a trip"
+- A **repository** offers domain operations: "all programs", "add a course"
 - Storage details are hidden behind a **trait** (Lecture 17)
 
 ```text
           Lecture20 / web server (Lecture 21)
                         │
-               LogbookRepository   ← trait
+              HochschuleRepository   ← trait
                 ┌───────┴────────┐
       JsonFileRepository    SqlRepository
-         logbook.json        logbook.db
+       hochschule.json      hochschule.db
 ```
 
 ---
@@ -99,18 +99,18 @@ One interface, many storages
 # The Trait
 
 ```scala
-trait LogbookRepository:
-  def boats: List[Boat]
-  def addBoat(boat: Boat): Unit
-  def trips: List[Trip]
-  def addTrip(trip: Trip): Unit
+trait HochschuleRepository:
+  def programs: List[Program]
+  def addProgram(program: Program): Unit
+  def courses: List[Course]
+  def addCourse(course: Course): Unit
 
-  def trip(id: Int): Option[Trip] = trips.find(_.id == id)
-  def boat(id: Int): Option[Boat] = boats.find(_.id == id)
-  def nextTripId: Int = trips.map(_.id).maxOption.getOrElse(0) + 1
+  def course(id: Int): Option[Course] = courses.find(_.id == id)
+  def program(id: Int): Option[Program] = programs.find(_.id == id)
+  def nextCourseId: Int = courses.map(_.id).maxOption.getOrElse(0) + 1
 
-  def nmPerBoat: Map[String, Double] =
-    Stats.nmPerBoat(trips).map((id, nm) => boat(id).fold("?")(_.name) -> nm)
+  def ectsPerProgram: Map[String, Int] =
+    courses.groupMapReduce(c => program(c.programId).fold("?")(_.name))(_.ects)(_ + _)
 ```
 
 - Four **abstract** methods – every storage must implement them
@@ -121,12 +121,12 @@ trait LogbookRepository:
 # Option Instead of null
 
 ```scala
-def trip(id: Int): Option[Trip] = trips.find(_.id == id)
+def course(id: Int): Option[Course] = courses.find(_.id == id)
 ```
 
 ```scala
-repo.trip(2).map(_.crew.map(_.name))    // Some(List(Marko, Anna))
-repo.trip(99)                           // None
+repo.course(2).map(_.students.map(_.name))    // Some(List(Obi-Wan Kenobi, Qui-Gon Jinn))
+repo.course(99)                               // None
 ```
 
 - "Not found" is a normal answer, not an error
@@ -147,11 +147,11 @@ NoSQL with a JSON file
 # Documents
 
 - A **document store** saves whole objects as documents – usually JSON
-- No fixed schema, nested data is natural: a trip **contains** its crew and track
-- Our version: the whole logbook is **one** document
+- No fixed schema, nested data is natural: a course **contains** its students and rooms
+- Our version: the whole Hochschule is **one** document
 
 ```scala
-case class Logbook(boats: List[Boat], trips: List[Trip]) derives ReadWriter
+case class Hochschule(programs: List[Program], courses: List[Course]) derives ReadWriter
 ```
 
 - Real document databases (MongoDB, CouchDB) add indexes, queries and concurrency
@@ -161,19 +161,19 @@ case class Logbook(boats: List[Boat], trips: List[Trip]) derives ReadWriter
 # JsonFileRepository
 
 ```scala
-class JsonFileRepository(file: os.Path) extends LogbookRepository:
-  private def load: Logbook =
-    if os.exists(file) then read[Logbook](os.read(file)) else Logbook(Nil, Nil)
-  private def save(lb: Logbook): Unit = os.write.over(file, write(lb, indent = 2))
+class JsonFileRepository(file: os.Path) extends HochschuleRepository:
+  private def load: Hochschule =
+    if os.exists(file) then read[Hochschule](os.read(file)) else Hochschule(Nil, Nil)
+  private def save(hs: Hochschule): Unit = os.write.over(file, write(hs, indent = 2))
 
-  def boats: List[Boat] = load.boats
-  def trips: List[Trip] = load.trips
-  def addBoat(boat: Boat): Unit = save(load.copy(boats = load.boats :+ boat))
-  def addTrip(trip: Trip): Unit = save(load.copy(trips = load.trips :+ trip))
+  def programs: List[Program] = load.programs
+  def courses: List[Course] = load.courses
+  def addProgram(p: Program): Unit = save(load.copy(programs = load.programs :+ p))
+  def addCourse(c: Course): Unit = save(load.copy(courses = load.courses :+ c))
 ```
 
 - Ten lines – reuses os-lib and uPickle from Lecture 19
-- `copy`: a new immutable `Logbook` with one field changed
+- `copy`: a new immutable `Hochschule` with one field changed
 
 ---
 
@@ -188,71 +188,74 @@ Tables, keys and SQL
 
 # Tables
 
-**boat_row**
+**program_row**
 
-| id | name | kind |
+| id | name | title |
 |---|---|---|
-| 1 | Dock | Motorboat |
-| 2 | X99 Expresso | Keelboat |
+| 1 | AIN | Applied Computer Science |
+| 2 | KIB | Applied Artificial Intelligence |
 
-**trip_row**
+**course_row**
 
-| id | boat_id | date | title | distance_nm |
-|---|---|---|---|---|
-| 1 | 1 | 2025-06-14 | Konstanz – Meersburg | 4.39 |
-| 2 | 2 | 2026-07-02 | Evening round | 4.75 |
+| id | program_id | semester | title | professor | ects |
+|---|---|---|---|---|---|
+| 1 | 1 | 2026-WS | Programmiertechnik I | Yoda | 6 |
+| 2 | 2 | 2026-WS | Mathematik I | Yoda | 6 |
 
-- `id`: **primary key**; `boat_id`: **foreign key** pointing to a boat
+- `id`: **primary key**; `program_id`: **foreign key** pointing to a program
 
 ---
 
 # Lists Become Tables
 
 - A table cell holds a single value – no lists
-- A trip has **many** track points and **many** crew members
-- → separate tables that point back to the trip
+- A course has **many** students and **many** rooms
+- → separate tables that point back to the course
 
-| trip_id | idx | lat | lon | time |
-|---|---|---|---|---|
-| 1 | 0 | 47.6603 | 9.1758 | 2026-06-14T10:00:00Z |
-| 1 | 1 | 47.6645 | 9.205 | 2026-06-14T10:20:00Z |
+| course_id | matrikel | name | program |
+|---|---|---|---|
+| 1 | 12345 | Luke Skywalker | AIN |
+| 1 | 23456 | Mace Windu | AIN |
+| 1 | 34567 | Obi-Wan Kenobi | KIB |
+| 1 | 45678 | Qui-Gon Jinn | KIB |
 
 - This is called **normalisation**
-- Contrast: the document store keeps the track **inside** the trip
+- Contrast: the document store keeps the students **inside** the course
 
 ---
 
 # SQL: Creating Tables
 
 ```sql
-CREATE TABLE IF NOT EXISTS boat_row (id INTEGER PRIMARY KEY, name TEXT, kind TEXT)
-CREATE TABLE IF NOT EXISTS trip_row (id INTEGER PRIMARY KEY, boat_id INTEGER,
-                                     date TEXT, title TEXT, distance_nm REAL)
-CREATE TABLE IF NOT EXISTS point_row (trip_id INTEGER, idx INTEGER,
-                                      lat REAL, lon REAL, time TEXT)
-CREATE TABLE IF NOT EXISTS crew_row (trip_id INTEGER, name TEXT, role TEXT)
+CREATE TABLE IF NOT EXISTS program_row (id INTEGER PRIMARY KEY, name TEXT, title TEXT)
+CREATE TABLE IF NOT EXISTS course_row (id INTEGER PRIMARY KEY, program_id INTEGER,
+                                       semester TEXT, title TEXT, professor TEXT, ects INTEGER)
+CREATE TABLE IF NOT EXISTS student_row (course_id INTEGER, matrikel INTEGER,
+                                        name TEXT, program TEXT)
+CREATE TABLE IF NOT EXISTS room_row (course_id INTEGER, idx INTEGER,
+                                     name TEXT, seats INTEGER)
 ```
 
 - **SQL** (Structured Query Language): the language of relational databases
 - Types in SQLite: `INTEGER`, `REAL`, `TEXT`, `BLOB`
-- Dates are stored as ISO text: `2026-06-14`
+- Semesters are stored as text: `2026-WS`
 
 ---
 
 # SQL: Queries
 
 ```sql
-INSERT INTO boat_row (id, name, kind) VALUES (1, 'Dock', 'Motorboat');
+INSERT INTO program_row (id, name, title) VALUES (1, 'AIN', 'Applied Computer Science');
 
-SELECT name FROM boat_row WHERE kind = 'Motorboat';
+SELECT title FROM program_row WHERE name = 'AIN';
 
-SELECT boat_row.name, SUM(trip_row.distance_nm)
-FROM trip_row JOIN boat_row ON trip_row.boat_id = boat_row.id
-GROUP BY boat_row.name;
+SELECT program_row.name, SUM(course_row.ects)
+FROM course_row JOIN program_row ON course_row.program_id = program_row.id
+GROUP BY program_row.name;
 ```
 
 - `JOIN`: combine rows of two tables where the keys match
-- `GROUP BY` + `SUM`: one result row per boat
+- `GROUP BY` + `SUM`: one result row per program
 - The database does the work – we only get the **answer**
 
 ---
@@ -260,7 +263,7 @@ GROUP BY boat_row.name;
 # SQL as Strings: Dangerous
 
 ```scala
-val sql = s"SELECT * FROM boat_row WHERE name = '$name'"
+val sql = s"SELECT * FROM program_row WHERE name = '$name'"
 ```
 
 - What if `name` is `x' OR '1'='1` ? → **SQL injection**
@@ -302,32 +305,32 @@ Functional relational mapping
 # Tables as Case Classes
 
 ```scala
-case class BoatRow[T[_]](id: T[Int], name: T[String], kind: T[String])
-object BoatRow extends Table[BoatRow]
+case class ProgramRow[T[_]](id: T[Int], name: T[String], title: T[String])
+object ProgramRow extends Table[ProgramRow]
 
-case class TripRow[T[_]](id: T[Int], boatId: T[Int], date: T[String],
-                         title: T[String], distanceNm: T[Double])
-object TripRow extends Table[TripRow]
+case class CourseRow[T[_]](id: T[Int], programId: T[Int], semester: T[String],
+                           title: T[String], professor: T[String], ects: T[Int])
+object CourseRow extends Table[CourseRow]
 ```
 
 - `T[_]` is a **higher-kinded type parameter** (generics, Lecture 9/17)
   - in a query: `T` = `Expr` – a column expression
   - in a result: `T` = `Id` – a plain value
-- Names are mapped: `TripRow` → `trip_row`, `boatId` → `boat_id`
+- Names are mapped: `CourseRow` → `course_row`, `programId` → `program_id`
 
 ---
 
 # Connecting
 
 ```scala
-class SqlRepository(url: String) extends LogbookRepository:
+class SqlRepository(url: String) extends HochschuleRepository:
   private val ds = org.sqlite.SQLiteDataSource()
   ds.setUrl(url)
   private val client = DbClient.DataSource(ds, config = new Config {})
   client.transaction(db => Schema.ddl.foreach(db.updateRaw(_)))
 ```
 
-- `jdbc:sqlite:logbook.db`: JDBC URL – SQLite database in a file
+- `jdbc:sqlite:hochschule.db`: JDBC URL – SQLite database in a file
 - `client.transaction { db => ... }`: all or nothing
 - `updateRaw`: plain SQL for the `CREATE TABLE` statements
 
@@ -336,69 +339,70 @@ class SqlRepository(url: String) extends LogbookRepository:
 # Insert
 
 ```scala
-def addBoat(b: Boat): Unit = client.transaction { db =>
-  db.run(BoatRow.insert.columns(_.id := b.id, _.name := b.name, _.kind := b.kind.toString))
+def addProgram(p: Program): Unit = client.transaction { db =>
+  db.run(ProgramRow.insert.columns(_.id := p.id, _.name := p.name, _.title := p.title))
 }
 ```
 
-- `BoatRow.insert.columns(...)` builds an `INSERT` statement
-- `_.name := b.name`: column gets a value – wrong type → compile error
+- `ProgramRow.insert.columns(...)` builds an `INSERT` statement
+- `_.name := p.name`: column gets a value – wrong type → compile error
 - Values are passed as **parameters** – no SQL injection possible
-- The enum is stored as text: `Motorboat`
+- The name is stored as text: `AIN`
 
 ---
 
 # Select
 
 ```scala
-def boats: List[Boat] = client.transaction { db =>
-  db.run(BoatRow.select).map(r => Boat(r.id, r.name, BoatKind.valueOf(r.kind))).toList
+def programs: List[Program] = client.transaction { db =>
+  db.run(ProgramRow.select).map(r => Program(r.id, r.name, r.title)).toList
 }
 ```
 
 ```scala
-db.run(BoatRow.select.filter(_.kind === "Motorboat").map(_.name))
+db.run(ProgramRow.select.filter(_.name === "AIN").map(_.title))
 ```
 
 - Looks like collection code (Lecture 12): `select`, `filter`, `map`, `sortBy`
 - `===` instead of `==`: compares **in the database**
-- Rows (`BoatRow[Id]`) are converted into domain objects (`Boat`)
+- Rows (`ProgramRow[Id]`) are converted into domain objects (`Program`)
 
 ---
 
-# Reading a Trip with Its Lists
+# Reading a Course with Its Lists
 
 ```scala
-def trips: List[Trip] = client.transaction { db =>
-  db.run(TripRow.select.sortBy(_.id)).map { r =>
-    val crew = db.run(CrewRow.select.filter(_.tripId === r.id))
-      .map(c => CrewMember(c.name, Role.valueOf(c.role)))
-    val track = db.run(PointRow.select.filter(_.tripId === r.id).sortBy(_.idx))
-      .map(p => TrackPoint(p.lat, p.lon, Instant.parse(p.time)))
-    Trip(r.id, r.boatId, LocalDate.parse(r.date), r.title, crew.toList, track.toList)
+def courses: List[Course] = client.transaction { db =>
+  db.run(CourseRow.select.sortBy(_.id)).map { r =>
+    val students = db.run(StudentRow.select.filter(_.courseId === r.id))
+      .map(s => Student(s.matrikel, s.name, s.program))
+    val rooms = db.run(RoomRow.select.filter(_.courseId === r.id).sortBy(_.idx))
+      .map(rm => Room(rm.name, rm.seats))
+    Course(r.id, r.programId, r.semester, r.title, r.professor, r.ects,
+           students.toList, rooms.toList)
   }.toList
 }
 ```
 
-- Three tables → one `Trip` again
-- One query per trip: simple, but slow for many trips (the "N+1 problem")
+- Three tables → one `Course` again
+- One query per course: simple, but slow for many courses (the "N+1 problem")
 
 ---
 
 # Join and Group By
 
 ```scala
-override def nmPerBoat: Map[String, Double] = client.transaction { db =>
+override def ectsPerProgram: Map[String, Int] = client.transaction { db =>
   db.run(
-    TripRow.select
-      .join(BoatRow)(_.boatId === _.id)
-      .groupBy { case (_, boat) => boat.name } { rows => rows.sumBy(_._1.distanceNm) }
+    CourseRow.select
+      .join(ProgramRow)(_.programId === _.id)
+      .groupBy { case (_, program) => program.name } { rows => rows.sumBy(_._1.ects) }
   ).toMap
 }
 ```
 
 - Overrides the default from the trait – now the **database** sums up
-- `join` gives pairs `(trip, boat)`, `groupBy` + `sumBy` aggregate
+- `join` gives pairs `(course, program)`, `groupBy` + `sumBy` aggregate
 
 ---
 
@@ -406,19 +410,19 @@ override def nmPerBoat: Map[String, Double] = client.transaction { db =>
 
 ```scala
 db.renderSql(
-  TripRow.select.join(BoatRow)(_.boatId === _.id)
-    .groupBy { case (_, boat) => boat.name } { rows => rows.sumBy(_._1.distanceNm) })
+  CourseRow.select.join(ProgramRow)(_.programId === _.id)
+    .groupBy { case (_, program) => program.name } { rows => rows.sumBy(_._1.ects) })
 ```
 
 ```sql
-SELECT boat_row1.name AS res_0, SUM(trip_row0.distance_nm) AS res_1
-FROM trip_row trip_row0
-JOIN boat_row boat_row1 ON (trip_row0.boat_id = boat_row1.id)
-GROUP BY boat_row1.name
+SELECT program_row1.name AS res_0, SUM(course_row0.ects) AS res_1
+FROM course_row course_row0
+JOIN program_row program_row1 ON (course_row0.program_id = program_row1.id)
+GROUP BY program_row1.name
 ```
 
 - Exactly the SQL we wrote by hand – but checked by the compiler
-- `sbt "runMain saillog.showSql"` prints it
+- `sbt "runMain hochschule.showSql"` prints it
 
 ---
 
@@ -434,17 +438,17 @@ Swapping the storage
 # Using the Trait
 
 ```scala
-def report(repo: LogbookRepository): Unit =
-  println(s"  boats: ${repo.boats.map(_.name)}")
-  println(s"  trips: ${repo.trips.map(t => s"${t.id} ${t.title} (${t.track.size} pts)")}")
-  println(s"  nm per boat: ${repo.nmPerBoat}")
-  println(s"  trip 2 crew: ${repo.trip(2).map(_.crew.map(_.name))}")
+def report(repo: HochschuleRepository): Unit =
+  println(s"  programs: ${repo.programs.map(_.name)}")
+  println(s"  courses: ${repo.courses.map(c => s"${c.id} ${c.title} (${c.students.size} students)")}")
+  println(s"  ects per program: ${repo.ectsPerProgram}")
+  println(s"  course 2 students: ${repo.course(2).map(_.students.map(_.name))}")
 ```
 
 ```scala
 val repos = List(
-  "JSON file" -> JsonFileRepository(os.pwd / "logbook.json"),
-  "SQLite"    -> SqlRepository("jdbc:sqlite:logbook.db"))
+  "JSON file" -> JsonFileRepository(os.pwd / "hochschule.json"),
+  "SQLite"    -> SqlRepository("jdbc:sqlite:hochschule.db"))
 for (name, repo) <- repos do
   SampleData.fill(repo, data)
   println(name)
@@ -457,14 +461,14 @@ for (name, repo) <- repos do
 
 ```text
 JSON file
-  boats: List(Dock, X99 Expresso)
-  nm per boat: Map(Dock -> 8.786607357403177, X99 Expresso -> 4.753595337995797)
-  trip 2 crew: Some(List(Marko, Anna))
+  programs: List(AIN, KIB)
+  ects per program: Map(AIN -> 6, KIB -> 6)
+  course 2 students: Some(List(Obi-Wan Kenobi, Qui-Gon Jinn))
 SQLite
-  boats: List(Dock, X99 Expresso)
-  nm per boat: Map(Dock -> 8.786607357403177, X99 Expresso -> 4.753595337995797)
-  trip 2 crew: Some(List(Marko, Anna))
-same trips in both: true
+  programs: List(AIN, KIB)
+  ects per program: Map(AIN -> 6, KIB -> 6)
+  course 2 students: Some(List(Obi-Wan Kenobi, Qui-Gon Jinn))
+same courses in both: true
 ```
 
 - `report` does not know which storage it uses – **polymorphism**
@@ -497,7 +501,7 @@ section { font-size: 20px; }
 
 - Files reach their limits: concurrency, crashes, queries
 - **Repository pattern**: a trait with domain operations, storage hidden behind it
-- Document store: the logbook as one JSON document
+- Document store: the Hochschule as one JSON document
 - Relational model: tables, primary and foreign keys, normalisation
 - SQL: `CREATE`, `INSERT`, `SELECT`, `JOIN`, `GROUP BY` – never build SQL from strings
 - **ScalaSql**: tables as case classes `T[_]`, queries as collection operations, SQL generated
@@ -509,11 +513,11 @@ section { font-size: 20px; }
 
 # Task
 
-- Check out `v20-db` and run `sbt "runMain saillog.lecture20"`
-- Add `nmPerSeason` to the trait with a default implementation; override it in `SqlRepository`
-- Write `tripsOfBoat(boatId: Int): List[Trip]` – in SQL with `filter`
-- Open `logbook.db` with the `sqlite3` tool and run the `JOIN` query by hand
-- Bonus: read all track points with **one** query instead of one per trip
+- Check out `v20-db` and run `sbt "runMain hochschule.lecture20"`
+- Add `ectsPerSemester` to the trait with a default implementation; override it in `SqlRepository`
+- Write `coursesOfProgram(programId: Int): List[Course]` – in SQL with `filter`
+- Open `hochschule.db` with the `sqlite3` tool and run the `JOIN` query by hand
+- Bonus: read all students with **one** query instead of one per course
 
 ---
 
