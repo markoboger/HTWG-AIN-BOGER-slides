@@ -11,7 +11,7 @@ _footer: ""
 ### Prof. Dr. Marko Boger, Prof. Dr. Pascal Laube
 # Lecture 20: Databases
 
-<p class="small">Running example: the Hochschule (Star Wars) · git tag <code>v20-db</code> · branch <code>feature/20-db</code></p>
+<p class="small">SQL and NoSQL databases: a look at both, and how they compare</p>
 
 ---
 
@@ -176,6 +176,182 @@ class JsonFileRepository(file: os.Path) extends HochschuleRepository:
 
 ---
 
+# Document-Oriented Databases
+
+- **MongoDB** stores JSON documents in **collections** – one course is one document
+- **Schema flexibility**: no fixed schema – documents in a collection may have different fields
+- **Queries** reach into nested documents via **paths** written with dot notation
+
+<div class="columns" style="gap: 1.2rem; align-items: start;">
+<div>
+
+```json
+{ "id": 1, "programId": 1, "semester": "2026-WS",
+  "title": "Lightsaber 101", "professor": "Yoda",
+  "ects": 6,
+  "students": [
+    { "studentId": 12345, "name": "Luke Skywalker",
+      "program": "AIN" },
+    { "studentId": 23456, "name": "Mace Windu",
+      "program": "AIN" },
+    { "studentId": 34567, "name": "Obi-Wan Kenobi",
+      "program": "KIB" },
+    { "studentId": 45678, "name": "Qui-Gon Jinn",
+      "program": "KIB" }
+  ],
+  "rooms": [] }
+```
+
+</div>
+<div>
+
+Collection `courses` in database `hochschule`
+
+```javascript
+db.courses.find(
+  { "students.program": "AIN" })
+```
+
+- `"students.program"` is a **path**: the field `program` inside the embedded `students`
+- Result: every course document with **at least one** AIN student
+
+</div>
+</div>
+
+---
+
+# Inserting and Finding Documents
+
+Insert one course document into the collection `courses`:
+
+```javascript
+db.courses.insertOne({
+  id: 2, programId: 2, semester: "2026-WS",
+  title: "Mathematik I", professor: "Yoda", ects: 6,
+  students: [
+    { studentId: 34567, name: "Obi-Wan Kenobi", program: "KIB" },
+    { studentId: 45678, name: "Qui-Gon Jinn",   program: "KIB" }
+  ],
+  rooms: []
+})
+```
+
+Find documents with a **filter**; the second argument keeps only some fields:
+
+```javascript
+db.courses.find({ professor: "Yoda" }, { _id: 0, title: 1 })
+// { title: 'Lightsaber 101' }
+// { title: 'Mathematik I' }
+```
+
+- The filter is itself a document: `{ professor: "Yoda" }` means "professor equals Yoda"
+- Every document gets an `_id` from MongoDB – our own `id` stays the course id
+
+---
+
+# Nested Fields and Indexes
+
+**Dot notation** addresses fields inside embedded documents and arrays:
+
+```javascript
+db.courses.find({ "students.studentId": 12345 })  // courses of Luke Skywalker
+db.courses.find({ "students.program": "KIB" })    // courses with KIB students
+```
+
+An **index** lets MongoDB find documents without reading the whole collection:
+
+```javascript
+db.courses.createIndex({ "students.program": 1 })
+```
+
+Change **one** document instead of rewriting the whole `hochschule.json`:
+
+```javascript
+db.courses.updateOne({ id: 1 },
+  { $push: { rooms: { name: "O 205", seats: 40 } } })
+```
+
+- Compared with `JsonFileRepository`: **queries**, **indexes**, **concurrent access** and a **server**
+
+---
+
+# MongoDB from Scala
+
+The **MongoDB Scala driver** talks to the server – behind the same repository trait:
+
+```scala
+import org.mongodb.scala.*
+import scala.concurrent.Await
+import scala.concurrent.duration.*
+
+class MongoRepository(uri: String) extends HochschuleRepository:
+  private val db = MongoClient(uri).getDatabase("hochschule")
+  private val courseDocs = db.getCollection[Document]("courses")
+  // programs, addProgram: the same pattern with a collection "programs"
+  private def await[T](obs: Observable[T]): Seq[T] = Await.result(obs.collect().head(), 10.seconds)
+
+  def addCourse(c: Course): Unit =
+    await(courseDocs.insertOne(Document(write(c))))
+
+  def courses: List[Course] =
+    await(courseDocs.find()).map(d => read[Course](d.toJson())).toList
+```
+
+- `Document(write(c))`: uPickle turns the course into JSON, MongoDB stores it as a document
+- The driver is **asynchronous** – `await` waits, so the repository methods return plain lists
+
+---
+# SQL – Basics
+
+<style scoped>
+.blk { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem 1.1rem; margin-top: 0.2rem; font-size: 0.9em; }
+.blk .b { align-self: start; }
+.blk .b { background: #f1f8f7; border-left: 7px solid #009b91; border-radius: 12px; padding: 0.3rem 0.9rem 0.25rem; }
+.blk h3 { margin: 0 0 0.15rem; font-size: 1.02em; color: #009b91; }
+.blk ul { margin: 0.1rem 0 0.25rem; padding-left: 1.1em; }
+.blk li { margin: 0.1rem 0; }
+</style>
+
+<div class="blk">
+<div class="b" markdown="1">
+
+### Origin
+
+- From IBM's **System R** in the 1970s – first called **SEQUEL**, by Donald Chamberlin and Raymond Boyce
+- Builds on **Edgar F. Codd**'s relational model (1970)
+- Standardised by **ANSI** in 1986 and **ISO** in 1987
+
+</div>
+<div class="b" markdown="1">
+
+### The Name
+
+- **S**tructured **Q**uery **L**anguage
+- A **declarative** language: you say **what** you want, not **how** to get it
+
+</div>
+<div class="b" markdown="1">
+
+### What SQL Can Do
+
+- **Query** data (`SELECT`), **insert** (`INSERT`), **change** (`UPDATE`), **delete** (`DELETE`)
+- **Define** tables and schemas (DDL), **grant** rights (DCL)
+- Group changes into **transactions**
+
+</div>
+<div class="b" markdown="1">
+
+### Adoption
+
+- Practically every relational database speaks SQL: MySQL, PostgreSQL, Oracle, SQL Server, SQLite
+- Some NoSQL systems also offer SQL-like interfaces
+- One of the most widely used programming languages worldwide
+
+</div>
+</div>
+
+---
+
 <!-- _class: kapitel -->
 
 ## 4
@@ -269,6 +445,61 @@ val sql = s"SELECT * FROM program_row WHERE name = '$name'"
 - Typos in table or column names show up only at **runtime**
 - Results come back as untyped rows – we convert them by hand
 - Better: let the **compiler** check our queries
+
+---
+
+# Documents or Tables?
+
+| | MongoDB (documents) | Relational (tables) |
+|---|---|---|
+| Students of a course | **embedded** in the course document | own table `student_row` with `course_id` |
+| Schema | flexible, per document | fixed, checked by the database |
+| Queries into nested data | paths: `"students.program"` | `JOIN` of tables |
+| Links between objects | copied into the document | **foreign keys** |
+
+- Both can hide behind `HochschuleRepository` – the rest of the program does not change
+- Next: **Scala SQL** – SQL from Scala, checked by the compiler
+
+---
+# Scala SQL
+
+SQL from Scala, behind the same repository trait – as `MongoRepository` does for MongoDB:
+
+<div class="columns" style="gap: 1.2rem; align-items: start;">
+<div>
+
+```scala
+class SqlRepository(url: String)
+    extends HochschuleRepository:
+  // connects to SQLite via ScalaSql
+
+  def addProgram(p: Program): Unit =
+    client.transaction { db =>
+      db.run(ProgramRow.insert.columns(
+        _.id := p.id, _.name := p.name,
+        _.title := p.title))
+    }
+
+  def programs: List[Program] =
+    client.transaction { db =>
+      db.run(ProgramRow.select)
+        .map(r => Program(r.id, r.name, r.title))
+        .toList
+    }
+```
+
+</div>
+<div>
+
+- **ScalaSql** (Li Haoyi) writes queries as **Scala collection operations** – the compiler checks them, the SQL is generated
+- No SQL built from strings → no SQL injection
+- The **tables** (`program_row`, `course_row`, …) stay hidden behind the trait
+- `report(repo)` runs unchanged with `SqlRepository`
+
+</div>
+</div>
+
+- The next slides show ScalaSql step by step
 
 ---
 
