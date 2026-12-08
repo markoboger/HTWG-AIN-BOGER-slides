@@ -518,6 +518,7 @@ grid.get.expects(0, *).returns('X')   // grid.get(0, *) shouldReturn 'X'
 - Encapsulate every Component with Interfaces
 - Make sure only the Interfaces are accessed
 - Cut all access to the inner workings of the Component
+- Build the mocks with ScalaMock
 
 ---
 
