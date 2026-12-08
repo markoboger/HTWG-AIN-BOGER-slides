@@ -30,7 +30,7 @@ In this lecture you will learn
 - how to add libraries to a project with **Mill**
 - how to read, write and list files with **os-lib**
 - how to **write** and **parse** JSON with **uPickle**
-- the same `write` / `read` shape as **stubs** for CSV, YAML and XML
+- how to **write** and **parse** CSV, YAML and XML by hand – same `write` / `read` shape
 
 ---
 
@@ -79,15 +79,15 @@ case class Course(title: String, professor: String, ects: Int, students: List[St
 # CSV
 
 ```text
-studentId,name,program
-12345,Luke Skywalker,AIN
-23456,Mace Windu,AIN
-34567,Obi-Wan Kenobi,KIB
-45678,Qui-Gon Jinn,KIB
+title,professor,ects,studentId,name,program
+Lightsaber 101,Yoda,6,12345,Luke Skywalker,AIN
+Lightsaber 101,Yoda,6,23456,Mace Windu,AIN
+Lightsaber 101,Yoda,6,34567,Obi-Wan Kenobi,KIB
+Lightsaber 101,Yoda,6,45678,Qui-Gon Jinn,KIB
 ```
 
 - The first row is the **header**, defining the columns
-- Each following row is one record – here one **student**
+- Each following row is one record – here one **student**, with the course fields repeated
 - Spreadsheets (Excel, Numbers) open and save CSV
 - Pitfalls: commas inside values (`Skywalker, Luke`), `;` instead of `,`, decimal comma
 
@@ -300,12 +300,12 @@ def write(data: A, file: os.Path): Unit =
 
 | Format | `render(data)` | Library |
 |---|---|---|
-| CSV | placeholder text | stub |
+| CSV | header line + one row per student | plain Scala |
 | JSON | `write(course, indent = 2)` | uPickle |
-| YAML | placeholder text | stub |
-| XML | placeholder text | stub |
+| YAML | `key: value` lines, `-` for students | plain Scala |
+| XML | tags built as a `String` | plain Scala |
 
-- Step 1: turn the data into a **String** – real for JSON, a placeholder for the stubs
+- Step 1: turn the data into a **String** in the target format
 - Step 2: `os.write.over` puts the String into a file
 - Same two steps for all four formats – only `render` differs
 
@@ -315,18 +315,19 @@ def write(data: A, file: os.Path): Unit =
 
 ```scala
 object Csv:
-  def write(students: List[Student], file: os.Path): Unit =
-    os.write.over(file, "CSV stub – writing not implemented yet\n",
-                  createFolders = true)
+  def header: String = "title,professor,ects,studentId,name,program"
+
+  def line(c: Course, s: Student): String =
+    s"${c.title},${c.professor},${c.ects},${s.studentId},${s.name},${s.program}"
+
+  def write(course: Course, file: os.Path): Unit =
+    val rows = header :: course.students.map(line(course, _))
+    os.write.over(file, rows.mkString("\n") + "\n", createFolders = true)
 ```
 
-```text
-CSV stub – writing not implemented yet
-```
+- Same shape as `Json.write`: `write(course, file)` and `os.write.over`
+- CSV is a table, so the course fields are **repeated** on every student row
 
-- **Stub**: same `write` shape as JSON – a `String`, then `os.write.over`
-- No real CSV conversion yet; the file only says that it is a stub
-- os-lib still does the file access
 
 ---
 
@@ -398,35 +399,56 @@ object Json:
 
 ```scala
 object Yaml:
+  def render(c: Course): String =
+    val head = s"title: ${c.title}\nprofessor: ${c.professor}\nects: ${c.ects}\nstudents:\n"
+    val body = c.students.map { s =>
+      s"  - studentId: ${s.studentId}\n    name: ${s.name}\n    program: ${s.program}\n"
+    }.mkString
+    head + body
+
   def write(course: Course, file: os.Path): Unit =
-    os.write.over(file, "YAML stub – writing not implemented yet\n",
-                  createFolders = true)
+    os.write.over(file, render(course), createFolders = true)
 ```
 
-- **Stub**, same shape as `Json.write`: a `String`, then `os.write.over`
-- No YAML library in this lecture – the file is a placeholder
-- The YAML **format** itself was shown at the start of the lecture
+- Same shape as `Json.write`: build a `String`, then `os.write.over`
+- No YAML library – the document is written by hand
+- Indentation: two spaces, `-` starts each student
+
 
 ---
 
 <style scoped>
-section { font-size: 20px; }
-pre { font-size: 15px; }
+pre { font-size: 13px; }
 </style>
 
 # Writing XML
 
 ```scala
 object Xml:
+  def render(c: Course): String =
+    val students = c.students.map { s =>
+      s"""    <student studentId="${s.studentId}">
+         |      <name>${s.name}</name>
+         |      <program>${s.program}</program>
+         |    </student>""".stripMargin
+    }.mkString("\n")
+    s"""<course>
+       |  <title>${c.title}</title>
+       |  <professor>${c.professor}</professor>
+       |  <ects>${c.ects}</ects>
+       |  <students>
+       |$students
+       |  </students>
+       |</course>
+       |""".stripMargin
+
   def write(course: Course, file: os.Path): Unit =
-    os.write.over(file, "XML stub – writing not implemented yet\n",
-                  createFolders = true)
+    os.write.over(file, render(course), createFolders = true)
 ```
 
-- **Stub**, same shape as `Json.write` and `Yaml.write`
-- No XML library in this lecture – the file is a placeholder
-- Scala 2 had XML literals; Scala 3 dropped them, XML now comes from the scala-xml library
-- The XML **format** itself was shown at the start of the lecture
+- Same shape as `Json.write`: build a `String`, then `os.write.over`
+- Scala 3 has no XML literals – the tags are written as text, no XML library
+
 
 ---
 
@@ -436,7 +458,7 @@ object Xml:
 @main def lecture19(): Unit =
   val data = os.pwd / "data"
 
-  Csv.write(pt1.students, data / "students.csv")
+  Csv.write(pt1, data / "students.csv")
   Json.write(pt1, data / "course.json")
   Yaml.write(pt1, data / "course.yaml")
   Xml.write(pt1, data / "course.xml")
@@ -446,7 +468,7 @@ object Xml:
 ```
 
 - `pt1`: the `Course` with Luke, Mace, Obi-Wan and Qui-Gon
-- JSON is written for real; CSV, YAML and XML write a placeholder
+- All four formats write the same course, each in its own syntax
 - Run it: `./mill pr1.filesAndFormats.run`
 
 ---
@@ -464,17 +486,22 @@ From text back to case classes
 
 ```scala
 object Csv:
-  def read(file: os.Path): Try[List[Student]] =
-    Failure(UnsupportedOperationException("CSV stub: not implemented yet"))
+  def parse(lines: Seq[String]): Course =
+    val rows = lines.drop(1).filter(_.nonEmpty).map(_.split(",", -1)).toList
+    val students = rows.map {
+      case Array(_, _, _, id, name, program) =>
+        Student(id.trim.toInt, name.trim, program.trim)
+    }
+    val first = rows.head
+    Course(first(0).trim, first(1).trim, first(2).trim.toInt, students)
+
+  def read(file: os.Path): Try[Course] = Try(parse(os.read.lines(file)))
 ```
 
-```scala
-Csv.read(data / "students.csv")
-// Failure(java.lang.UnsupportedOperationException: CSV stub: not implemented yet)
-```
+- `drop(1)` skips the header; `split(",", -1)` keeps empty fields
+- The pattern keeps rows with exactly six fields (Lecture 9)
+- Same `read` signature as JSON: `Try[Course]`
 
-- **Stub**: `read` has the same result type `Try` as JSON, but does not parse
-- `Failure` – not an exception that stops the program (Lecture 15)
 
 ---
 
@@ -497,44 +524,67 @@ Json.read(data / "course.json")
 
 ---
 
+<style scoped>
+pre { font-size: 15px; }
+</style>
+
 # Parsing YAML
 
 ```scala
 object Yaml:
-  def read(file: os.Path): Try[Course] =
-    Failure(UnsupportedOperationException("YAML stub: not implemented yet"))
+  def field(lines: List[String], key: String): String =
+    lines.find(l => l.startsWith(s"$key:") || l.startsWith(s"- $key:"))
+      .map(l => l.substring(l.indexOf(':') + 1).trim)
+      .getOrElse(throw IllegalArgumentException(s"missing $key"))
+
+  def parse(text: String): Course =
+    val lines = text.linesIterator.map(_.trim).filter(_.nonEmpty).toList
+    val chunks = lines.dropWhile(_ != "students:").drop(1)
+      .foldLeft(List.empty[List[String]]) { (acc, line) =>
+        if line.startsWith("- ") then List(line) :: acc
+        else (acc.head :+ line) :: acc.tail
+      }.reverse
+    val students = chunks.map { c =>
+      Student(field(c, "studentId").toInt, field(c, "name"), field(c, "program"))
+    }
+    Course(field(lines, "title"), field(lines, "professor"),
+           field(lines, "ects").toInt, students)
+
+  def read(file: os.Path): Try[Course] = Try(parse(os.read(file)))
 ```
 
-```scala
-Yaml.read(data / "course.yaml")
-// Failure(java.lang.UnsupportedOperationException: YAML stub: not implemented yet)
-```
+- `field` takes the text after `key:`; a new student starts at `- `
+- Same `read` signature as JSON: `Try[Course]`
 
-- **Stub**: same `read` signature as JSON, always a `Failure`
-- The program keeps running and reports that YAML is not implemented yet
 
 ---
-
-<style scoped>
-section { font-size: 20px; }
-pre { font-size: 15px; }
-</style>
 
 # Parsing XML
 
 ```scala
 object Xml:
-  def read(file: os.Path): Try[Course] =
-    Failure(UnsupportedOperationException("XML stub: not implemented yet"))
+  def tag(xml: String, name: String): String =
+    val open = s"<$name>"
+    val close = s"</$name>"
+    val start = xml.indexOf(open)
+    val end = xml.indexOf(close, start + open.length)
+    if start < 0 || end < 0 then throw IllegalArgumentException(s"missing <$name>")
+    xml.substring(start + open.length, end).trim
+
+  def parse(xml: String): Course =
+    val students = """<student studentId="([^"]+)">([\s\S]*?)</student>""".r
+      .findAllMatchIn(xml).map { m =>
+        Student(m.group(1).toInt, tag(m.group(2), "name"), tag(m.group(2), "program"))
+      }.toList
+    Course(tag(xml, "title"), tag(xml, "professor"), tag(xml, "ects").toInt, students)
+
+  def read(file: os.Path): Try[Course] = Try(parse(os.read(file)))
 ```
 
-```scala
-Xml.read(data / "course.xml")
-// Failure(java.lang.UnsupportedOperationException: XML stub: not implemented yet)
-```
+- `tag` returns the text between `<name>` and `</name>`
+- The regular expression finds each `<student …>` and captures `studentId`
+- Same `read` signature as JSON: `Try[Course]` – no XML library
 
-- **Stub**: same `read` signature as JSON, always a `Failure`
-- Later, a real XML parser can replace this method without changing the callers
 
 ---
 
@@ -548,7 +598,7 @@ Json.read(broken / "course.json")      // "ects": "six"
 - Real files are often broken: wrong number, missing field, cut off
 - uPickle names the **path** of the wrong value: `$['ects']`
 - `Try` keeps the program running and tells us **which** file failed
-- The CSV, YAML and XML stubs always return `Failure` – they do not inspect the file
+- The same `Try` wraps the hand-written CSV, YAML and XML parsers
 
 ---
 
@@ -574,30 +624,33 @@ for file <- os.list(data).filter(os.isFile).sortBy(_.last) do
 
 ```text
 course.json: course Lightsaber 101
-course.xml: FAILED (XML stub: not implemented yet)
-course.yaml: FAILED (YAML stub: not implemented yet)
-students.csv: FAILED (CSV stub: not implemented yet)
+course.xml: course Lightsaber 101
+course.yaml: course Lightsaber 101
+students.csv: course Lightsaber 101
 ```
 
 - The file **extension** decides which reader is used; `fold`: one function for `Failure`, one for `Success`
-- Only JSON succeeds – the other three readers are stubs
 
 ---
 
 # Round Trip
 
 ```scala
+println(s"CSV round trip ok:  ${Csv.read(data / "students.csv").toOption.contains(pt1)}")
 println(s"JSON round trip ok: ${Json.read(data / "course.json").toOption.contains(pt1)}")
-println("CSV, YAML, XML: stubs – no round trip")
+println(s"YAML round trip ok: ${Yaml.read(data / "course.yaml").toOption.contains(pt1)}")
+println(s"XML round trip ok:  ${Xml.read(data / "course.xml").toOption.contains(pt1)}")
 ```
 
 ```text
+CSV round trip ok:  true
 JSON round trip ok: true
-CSV, YAML, XML: stubs – no round trip
+YAML round trip ok: true
+XML round trip ok:  true
 ```
 
 - **Write, then read**: you get the same data back – case classes compare by value (Lecture 8)
-- Only JSON has a real round trip; the stubs do not parse
+- A simple, convincing test for every storage format
 
 ---
 
@@ -638,9 +691,9 @@ section { font-size: 20px; }
 - Running example: the Hochschule – first only `Student` and `Course`
 - Mill: `mvnDeps` with os-lib and uPickle
 - os-lib: `os.Path`, `os.read`, `os.write.over`, `os.list`
-- JSON is real: `write` and `read[Course]` with uPickle, `derives ReadWriter`
-- CSV, YAML and XML are **stubs**: same `write` / `read` shape, placeholder file, `Failure`
-- `Try` for broken JSON; a round trip tests the JSON storage
+- JSON: `write` and `read[Course]` with uPickle, `derives ReadWriter`
+- CSV, YAML and XML: hand-written, same shape – `write(course, file)` and `read(file): Try[Course]`
+- `Try` for broken files; a round trip tests every format
 
 ---
 
@@ -649,10 +702,10 @@ section { font-size: 20px; }
 # Task
 
 - Run `./mill pr1.filesAndFormats.run` and open the four files in `data/`
-- JSON is real; CSV, YAML and XML are stubs
-- Replace the **CSV stub** by a real writer and a real parser (`split` + pattern matching)
-- Check the CSV **round trip**
-- Bonus: do the same for the YAML stub or the XML stub
+- Add a case class `Room(name: String, seats: Int)` with three rooms
+- Write the rooms as `rooms.csv`, `rooms.json`, `rooms.yaml` and `rooms.xml`
+- Read them back and check the **round trip**
+- Bonus: make the CSV parser accept `;` as separator as well
 
 ---
 
