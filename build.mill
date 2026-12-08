@@ -79,10 +79,16 @@ object pr1 extends Module {
     def folder = "19-Files and File Formats"
     def mvnDeps = Seq(
       mvn"com.lihaoyi::os-lib:0.11.8",
-      mvn"com.lihaoyi::upickle:4.4.3",
-      mvn"org.virtuslab::scala-yaml:0.3.3",
-      mvn"org.scala-lang.modules::scala-xml:2.5.0"
+      mvn"com.lihaoyi::upickle:4.4.3"
     )
     def mainClass = Some("pr1.files.lecture19")
+  }
+  object databases extends Lecture {
+    def folder = "20-Databases"
+    def mvnDeps = Seq(
+      mvn"com.lihaoyi::os-lib:0.11.8",
+      mvn"com.lihaoyi::upickle:4.4.3"
+    )
+    def mainClass = Some("pr1.databases.lecture20")
   }
 }

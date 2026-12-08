@@ -9,10 +9,9 @@ _footer: ""
 ![bg](../../themes/htwgin-titel.png)
 
 ### Prof. Dr. Marko Boger, Prof. Dr. Pascal Laube
-## Programmiertechnik I
 # Lecture 19: Files and File Formats
 
-<p class="small">Running example: the Hochschule (Star Wars) · os-lib, uPickle, scala-yaml, scala-xml</p>
+<p class="small">Running example: the Hochschule (Star Wars) · os-lib, uPickle (JSON)</p>
 
 ---
 
@@ -30,8 +29,8 @@ In this lecture you will learn
 - the **running example** for the next lectures: the Hochschule – starting with tiny data
 - how to add libraries to a project with **Mill**
 - how to read, write and list files with **os-lib**
-- how to **write** the same data as CSV, JSON, YAML and XML
-- how to **parse** the four formats again – and handle broken files with `Try` (Lecture 15)
+- how to **write** and **parse** JSON with **uPickle**
+- the same `write` / `read` shape as **stubs** for CSV, YAML and XML
 
 ---
 
@@ -61,7 +60,7 @@ When writing data to a file, it makes sense to use a standard format:
 # Our Example: The Hochschule
 
 ```scala
-case class Student(matrikel: Int, name: String, program: String)
+case class Student(studentId: Int, name: String, program: String)
 
 case class Course(title: String, professor: String, ects: Int, students: List[Student])
 ```
@@ -73,14 +72,14 @@ case class Course(title: String, professor: String, ects: Int, students: List[St
 - Data used on the next slides:
   - **Luke Skywalker** (12345, AIN), **Mace Windu** (23456, AIN),
     **Obi-Wan Kenobi** (34567, KIB), **Qui-Gon Jinn** (45678, KIB)
-  - the course **Programmiertechnik I**, Yoda, 6 ECTS
+  - the course **Lightsaber 101**, Yoda, 6 ECTS
 
 ---
 
 # CSV
 
 ```text
-matrikel,name,program
+studentId,name,program
 12345,Luke Skywalker,AIN
 23456,Mace Windu,AIN
 34567,Obi-Wan Kenobi,KIB
@@ -98,14 +97,14 @@ matrikel,name,program
 
 ```json
 {
-  "title": "Programmiertechnik I",
+  "title": "Lightsaber 101",
   "professor": "Yoda",
   "ects": 6,
   "students": [
-    { "matrikel": 12345, "name": "Luke Skywalker", "program": "AIN" },
-    { "matrikel": 23456, "name": "Mace Windu", "program": "AIN" },
-    { "matrikel": 34567, "name": "Obi-Wan Kenobi", "program": "KIB" },
-    { "matrikel": 45678, "name": "Qui-Gon Jinn", "program": "KIB" }
+    { "studentId": 12345, "name": "Luke Skywalker", "program": "AIN" },
+    { "studentId": 23456, "name": "Mace Windu", "program": "AIN" },
+    { "studentId": 34567, "name": "Obi-Wan Kenobi", "program": "KIB" },
+    { "studentId": 45678, "name": "Qui-Gon Jinn", "program": "KIB" }
   ]
 }
 ```
@@ -122,14 +121,14 @@ matrikel,name,program
 <div markdown="1">
 
 ```yaml
-title: Programmiertechnik I
+title: Lightsaber 101
 professor: Yoda
 ects: 6          # a comment
 students:
-  - matrikel: 12345
+  - studentId: 12345
     name: Luke Skywalker
     program: AIN
-  - matrikel: 23456
+  - studentId: 23456
     name: Mace Windu
     program: AIN
 ```
@@ -155,11 +154,11 @@ students:
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <course>
-  <title>Programmiertechnik I</title>
+  <title>Lightsaber 101</title>
   <professor>Yoda</professor>
   <ects>6</ects>
   <students>
-    <student matrikel="12345">
+    <student studentId="12345">
       <name>Luke Skywalker</name>
       <program>AIN</program>
     </student>
@@ -168,7 +167,7 @@ students:
 ```
 
 - **Tags** with opening and closing elements, nested as a tree
-- **Attributes** inside the opening tag: `matrikel="12345"`
+- **Attributes** inside the opening tag: `studentId="12345"`
 - The declaration `<?xml ...?>` names version and encoding
 - Grammars (XSD) allow validation – used for large, automated processing
 
@@ -231,9 +230,7 @@ object files extends ScalaModule:
   def scalaVersion = "3.9.0"
   def mvnDeps = Seq(
     mvn"com.lihaoyi::os-lib:0.11.8",             // files and paths
-    mvn"com.lihaoyi::upickle:4.4.3",             // JSON
-    mvn"org.virtuslab::scala-yaml:0.3.3",        // YAML
-    mvn"org.scala-lang.modules::scala-xml:2.5.0" // XML
+    mvn"com.lihaoyi::upickle:4.4.3"              // JSON
   )
 ```
 
@@ -303,14 +300,14 @@ def write(data: A, file: os.Path): Unit =
 
 | Format | `render(data)` | Library |
 |---|---|---|
-| CSV | header line + one line per student | plain Scala |
+| CSV | placeholder text | stub |
 | JSON | `write(course, indent = 2)` | uPickle |
-| YAML | `course.asYaml` | scala-yaml |
-| XML | `PrettyPrinter(80, 2).format(toXml(course))` | scala-xml |
+| YAML | placeholder text | stub |
+| XML | placeholder text | stub |
 
-- Step 1: turn the data into a **String** in the target format
+- Step 1: turn the data into a **String** – real for JSON, a placeholder for the stubs
 - Step 2: `os.write.over` puts the String into a file
-- Same data, same two steps – only `render` differs
+- Same two steps for all four formats – only `render` differs
 
 ---
 
@@ -318,22 +315,36 @@ def write(data: A, file: os.Path): Unit =
 
 ```scala
 object Csv:
-  def header: String = "matrikel,name,program"
-
-  def line(s: Student): String = s"${s.matrikel},${s.name},${s.program}"
-
   def write(students: List[Student], file: os.Path): Unit =
-    os.write.over(file, (header :: students.map(line)).mkString("\n") + "\n",
+    os.write.over(file, "CSV stub – writing not implemented yet\n",
                   createFolders = true)
 ```
 
 ```text
-matrikel,name,program
-12345,Luke Skywalker,AIN
+CSV stub – writing not implemented yet
 ```
 
-- `header :: students.map(line)`: the header row first, then one line per student
-- `mkString("\n")` joins the lines; a final `"\n"` ends the last line
+- **Stub**: same `write` shape as JSON – a `String`, then `os.write.over`
+- No real CSV conversion yet; the file only says that it is a stub
+- os-lib still does the file access
+
+---
+
+# `derives`: A Generated Type Class Instance
+
+```scala
+import upickle.default.*
+
+case class Point(x: Int, y: Int) derives ReadWriter
+
+write(Point(1, 2))                 // {"x":1,"y":2}
+read[Point]("""{"x":1,"y":2}""")    // Point(1,2)
+```
+
+- `derives` tells the **compiler** to generate a type class instance for the case class, at compile time – here uPickle's `ReadWriter`
+- The generated instance converts the case class **to** JSON (`write`) and **back** (`read`)
+- Without `derives` you would write that conversion by hand
+- Nested case classes and lists work as long as each case class has its own `derives`
 
 ---
 
@@ -346,14 +357,14 @@ matrikel,name,program
 ```scala
 import upickle.default.*
 
-case class Student(matrikel: Int, name: String, program: String) derives ReadWriter
+case class Student(studentId: Int, name: String, program: String) derives ReadWriter
 
 write(Student(12345, "Luke Skywalker", "AIN"))
-// {"matrikel":12345,"name":"Luke Skywalker","program":"AIN"}
+// {"studentId":12345,"name":"Luke Skywalker","program":"AIN"}
 ```
 
 - uPickle is by **Li Haoyi**, like os-lib
-- `derives ReadWriter` as introduced in Lecture 17 – here it pays off: no conversion code by hand
+- `derives ReadWriter` (previous slide): here it pays off – no conversion code by hand
 - Field names become JSON keys
 - Nested case classes and lists work as well: `Course` contains `List[Student]`
 
@@ -372,10 +383,10 @@ object Json:
 
 ```json
 {
-  "title": "Programmiertechnik I",
+  "title": "Lightsaber 101",
   "professor": "Yoda",
   "ects": 6,
-  "students": [ { "matrikel": 12345, ... } ]
+  "students": [ { "studentId": 12345, ... } ]
 }
 ```
 
@@ -383,26 +394,18 @@ object Json:
 
 ---
 
-# scala-yaml: YAML for Case Classes
+# Writing YAML
 
 ```scala
-//> using dep org.virtuslab::scala-yaml:0.3.3
-```
-
-```scala
-import org.virtuslab.yaml.*
-
-case class Student(matrikel: Int, name: String, program: String)
-    derives ReadWriter, YamlCodec
-
 object Yaml:
   def write(course: Course, file: os.Path): Unit =
-    os.write.over(file, course.asYaml, createFolders = true)
+    os.write.over(file, "YAML stub – writing not implemented yet\n",
+                  createFolders = true)
 ```
 
-- **scala-yaml** (VirtusLab): a Scala 3 library, same idea as uPickle
-- `derives YamlCodec` generates the conversion from and to YAML
-- `course.asYaml` returns the YAML text as a `String`
+- **Stub**, same shape as `Json.write`: a `String`, then `os.write.over`
+- No YAML library in this lecture – the file is a placeholder
+- The YAML **format** itself was shown at the start of the lecture
 
 ---
 
@@ -414,25 +417,16 @@ pre { font-size: 15px; }
 # Writing XML
 
 ```scala
-//> using dep org.scala-lang.modules::scala-xml:2.5.0
+object Xml:
+  def write(course: Course, file: os.Path): Unit =
+    os.write.over(file, "XML stub – writing not implemented yet\n",
+                  createFolders = true)
 ```
 
-```scala
-import scala.xml.*
-
-def el(name: String, kids: Node*): Elem =
-  Elem(null, name, Null, TopScope, true, kids*)
-
-def el(name: String, attr: (String, String), kids: Node*): Elem =
-  Elem(null, name, UnprefixedAttribute(attr._1, attr._2, Null), TopScope, true, kids*)
-
-def toXml(s: Student): Elem =
-  el("student", "matrikel" -> s.matrikel.toString,
-    el("name", Text(s.name)), el("program", Text(s.program)))
-```
-
-- Scala 3 has **no XML literals**, so a small `el` helper builds the tree
-- `toXml` for `Course` nests these the same way; then `os.write.over` as before
+- **Stub**, same shape as `Json.write` and `Yaml.write`
+- No XML library in this lecture – the file is a placeholder
+- Scala 2 had XML literals; Scala 3 dropped them, XML now comes from the scala-xml library
+- The XML **format** itself was shown at the start of the lecture
 
 ---
 
@@ -452,7 +446,7 @@ def toXml(s: Student): Elem =
 ```
 
 - `pt1`: the `Course` with Luke, Mace, Obi-Wan and Qui-Gon
-- Four formats written with the same two steps
+- JSON is written for real; CSV, YAML and XML write a placeholder
 - Run it: `./mill pr1.filesAndFormats.run`
 
 ---
@@ -470,18 +464,17 @@ From text back to case classes
 
 ```scala
 object Csv:
-  def parse(lines: Seq[String]): List[Student] =
-    lines.drop(1).map(_.split(",")).collect {
-      case Array(matrikel, name, program) =>
-        Student(matrikel.trim.toInt, name.trim, program.trim)
-    }.toList
-
-  def read(file: os.Path): Try[List[Student]] = Try(parse(os.read.lines(file)))
+  def read(file: os.Path): Try[List[Student]] =
+    Failure(UnsupportedOperationException("CSV stub: not implemented yet"))
 ```
 
-- `drop(1)` skips the header
-- `collect` with a **pattern** keeps only rows with exactly three fields (Lecture 9)
-- `Try` turns a `NumberFormatException` into a `Failure` (Lecture 15)
+```scala
+Csv.read(data / "students.csv")
+// Failure(java.lang.UnsupportedOperationException: CSV stub: not implemented yet)
+```
+
+- **Stub**: `read` has the same result type `Try` as JSON, but does not parse
+- `Failure` – not an exception that stops the program (Lecture 15)
 
 ---
 
@@ -495,7 +488,7 @@ object Json:
 
 ```scala
 Json.read(data / "course.json")
-// Success(Course(Programmiertechnik I,Yoda,6,List(Student(12345,Luke Skywalker,AIN), ...)))
+// Success(Course(Lightsaber 101,Yoda,6,List(Student(12345,Luke Skywalker,AIN), ...)))
 ```
 
 - `read[Course](text)`: the type parameter says **what** to parse
@@ -508,18 +501,17 @@ Json.read(data / "course.json")
 
 ```scala
 object Yaml:
-  def read(file: os.Path): Either[YamlError, Course] =
-    os.read(file).as[Course]
+  def read(file: os.Path): Try[Course] =
+    Failure(UnsupportedOperationException("YAML stub: not implemented yet"))
 ```
 
 ```scala
 Yaml.read(data / "course.yaml")
-// Right(Course(Programmiertechnik I,Yoda,6,List(Student(12345,Luke Skywalker,AIN), ...)))
+// Failure(java.lang.UnsupportedOperationException: YAML stub: not implemented yet)
 ```
 
-- `text.as[Course]` parses YAML into a `Course`
-- scala-yaml returns an **`Either`**: `Left(error)` or `Right(value)` – no exception
-- `.toTry` converts it to a `Try` if you want the same style as before
+- **Stub**: same `read` signature as JSON, always a `Failure`
+- The program keeps running and reports that YAML is not implemented yet
 
 ---
 
@@ -532,45 +524,31 @@ pre { font-size: 15px; }
 
 ```scala
 object Xml:
-  def parse(xml: String): Course =
-    val doc = XML.loadString(xml)
-    val students = (doc \\ "student").map { s =>
-      Student((s \@ "matrikel").toInt, (s \ "name").text, (s \ "program").text)
-    }.toList
-    Course((doc \ "title").text, (doc \ "professor").text,
-           (doc \ "ects").text.toInt, students)
-
-  def read(file: os.Path): Try[Course] = Try(parse(os.read(file)))
+  def read(file: os.Path): Try[Course] =
+    Failure(UnsupportedOperationException("XML stub: not implemented yet"))
 ```
 
-| Expression | Meaning |
-|---|---|
-| `XML.loadString(s)` | parse a string into a tree |
-| `doc \\ "student"` | all `student` elements, at any depth |
-| `s \ "name"` | direct children named `name` |
-| `s \@ "matrikel"` | value of the attribute `matrikel` |
+```scala
+Xml.read(data / "course.xml")
+// Failure(java.lang.UnsupportedOperationException: XML stub: not implemented yet)
+```
+
+- **Stub**: same `read` signature as JSON, always a `Failure`
+- Later, a real XML parser can replace this method without changing the callers
 
 ---
 
 # Broken Files
 
 ```scala
-Csv.read(broken / "students.csv")      // matrikel "12a45"
-// Failure(java.lang.NumberFormatException: For input string: "12a45")
-
 Json.read(broken / "course.json")      // "ects": "six"
 // Failure(upickle.core.TraceVisitor$TraceException: $['ects'])
-
-Yaml.read(broken / "course.yaml")      // ects: [6   (bracket never closed)
-// Left(org.virtuslab.yaml.ParseError$ExpectedTokenKind: Expected FlowSequenceEnd ...)
-
-Xml.read(broken / "course.xml")        // <course><title>...  (tag never closed)
-// Failure(org.xml.sax.SAXParseException: XML document structures must start and end ...)
 ```
 
 - Real files are often broken: wrong number, missing field, cut off
-- `Try` and `Either` keep the program running and tell us **which** file failed
-- Never let one bad file crash the whole import
+- uPickle names the **path** of the wrong value: `$['ects']`
+- `Try` keeps the program running and tells us **which** file failed
+- The CSV, YAML and XML stubs always return `Failure` – they do not inspect the file
 
 ---
 
@@ -586,7 +564,7 @@ for file <- os.list(data).filter(os.isFile).sortBy(_.last) do
   val result = file.ext match
     case "csv"  => Csv.read(file).map(students => s"${students.size} students")
     case "json" => Json.read(file).map(course => s"course ${course.title}")
-    case "yaml" => Yaml.read(file).toTry.map(course => s"course ${course.title}")
+    case "yaml" => Yaml.read(file).map(course => s"course ${course.title}")
     case "xml"  => Xml.read(file).map(course => s"course ${course.title}")
     case other  => Failure(IllegalArgumentException(s"unknown format: $other"))
   result.fold(
@@ -595,34 +573,31 @@ for file <- os.list(data).filter(os.isFile).sortBy(_.last) do
 ```
 
 ```text
-course.json: course Programmiertechnik I
-course.xml: course Programmiertechnik I
-course.yaml: course Programmiertechnik I
-students.csv: 4 students
+course.json: course Lightsaber 101
+course.xml: FAILED (XML stub: not implemented yet)
+course.yaml: FAILED (YAML stub: not implemented yet)
+students.csv: FAILED (CSV stub: not implemented yet)
 ```
 
-- The file **extension** decides which parser is used; `fold`: one function for `Failure`, one for `Success`
+- The file **extension** decides which reader is used; `fold`: one function for `Failure`, one for `Success`
+- Only JSON succeeds – the other three readers are stubs
 
 ---
 
 # Round Trip
 
 ```scala
-println(s"CSV round trip ok:  ${Csv.read(data / "students.csv").toOption.contains(pt1.students)}")
 println(s"JSON round trip ok: ${Json.read(data / "course.json").toOption.contains(pt1)}")
-println(s"YAML round trip ok: ${Yaml.read(data / "course.yaml").toOption.contains(pt1)}")
-println(s"XML round trip ok:  ${Xml.read(data / "course.xml").toOption.contains(pt1)}")
+println("CSV, YAML, XML: stubs – no round trip")
 ```
 
 ```text
-CSV round trip ok:  true
 JSON round trip ok: true
-YAML round trip ok: true
-XML round trip ok:  true
+CSV, YAML, XML: stubs – no round trip
 ```
 
 - **Write, then read**: you get the same data back – case classes compare by value (Lecture 8)
-- A simple, convincing test for every storage format
+- Only JSON has a real round trip; the stubs do not parse
 
 ---
 
@@ -630,7 +605,7 @@ XML round trip ok:  true
 
 ```text
 hochschule/
-  build.mill                Scala 3.9.0, os-lib, upickle, scala-yaml, scala-xml
+  build.mill                Scala 3.9.0, os-lib, upickle
   data/                     students.csv, course.json, course.yaml, course.xml
   src/main/scala/pr1/files/
     Hochschule.scala        Student, Course, Csv, Json, Yaml, Xml, lecture19
@@ -661,12 +636,11 @@ section { font-size: 20px; }
 
 - Four text formats: **CSV** for tables, **JSON** for exchange, **YAML** for configuration, **XML** for documents
 - Running example: the Hochschule – first only `Student` and `Course`
-- Mill: `mvnDeps` with os-lib, uPickle, scala-yaml and scala-xml
+- Mill: `mvnDeps` with os-lib and uPickle
 - os-lib: `os.Path`, `os.read`, `os.write.over`, `os.list`
-- Writing: turn the data into a `String` – CSV by hand, `write` (uPickle), `asYaml` (scala-yaml), `toXml` (scala-xml) – then `os.write.over`
-- Parsing: CSV with `split` + pattern matching, `read[Course]`, `as[Course]`, and `\\` / `\@` for XML
-- `derives ReadWriter` and `derives YamlCodec`: no conversion code by hand
-- `Try` and `Either` for broken files; a round trip tests every format
+- JSON is real: `write` and `read[Course]` with uPickle, `derives ReadWriter`
+- CSV, YAML and XML are **stubs**: same `write` / `read` shape, placeholder file, `Failure`
+- `Try` for broken JSON; a round trip tests the JSON storage
 
 ---
 
@@ -675,11 +649,10 @@ section { font-size: 20px; }
 # Task
 
 - Run `./mill pr1.filesAndFormats.run` and open the four files in `data/`
-- Add a case class `Room(name: String, seats: Int)` with three rooms
-- Write the rooms as `rooms.csv`, `rooms.json`, `rooms.yaml` and `rooms.xml`
-- Read them back and check the **round trip**
-- Make the CSV parser accept `;` as separator as well
-- Bonus: extend the folder import – print a **summary** of how many files were read and how many failed
+- JSON is real; CSV, YAML and XML are stubs
+- Replace the **CSV stub** by a real writer and a real parser (`split` + pattern matching)
+- Check the CSV **round trip**
+- Bonus: do the same for the YAML stub or the XML stub
 
 ---
 

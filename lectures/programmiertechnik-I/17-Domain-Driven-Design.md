@@ -217,6 +217,24 @@ List(Dvd("Metropolis"), Dvd("Alien")).shown    // DVD: Metropolis, DVD: Alien
 
 ---
 
+# `derives`: A Generated Type Class Instance
+
+```scala
+import upickle.default.*
+
+case class Point(x: Int, y: Int) derives ReadWriter
+
+write(Point(1, 2))                 // {"x":1,"y":2}
+read[Point]("""{"x":1,"y":2}""")    // Point(1,2)
+```
+
+- `derives` tells the **compiler** to generate a type class instance for the case class, at compile time – here uPickle's `ReadWriter`
+- The generated instance converts the case class **to** JSON (`write`) and **back** (`read`)
+- Without `derives` you would write that conversion by hand
+- Nested case classes and lists work as long as each case class has its own `derives`
+
+---
+
 <!-- _class: kapitel -->
 
 ## 2

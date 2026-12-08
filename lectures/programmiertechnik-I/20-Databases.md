@@ -9,7 +9,6 @@ _footer: ""
 ![bg](../../themes/htwgin-titel.png)
 
 ### Prof. Dr. Marko Boger, Prof. Dr. Pascal Laube
-## Programmiertechnik I
 # Lecture 20: Databases
 
 <p class="small">Running example: the Hochschule (Star Wars) · git tag <code>v20-db</code> · branch <code>feature/20-db</code></p>
@@ -199,7 +198,7 @@ Tables, keys and SQL
 
 | id | program_id | semester | title | professor | ects |
 |---|---|---|---|---|---|
-| 1 | 1 | 2026-WS | Programmiertechnik I | Yoda | 6 |
+| 1 | 1 | 2026-WS | Lightsaber 101 | Yoda | 6 |
 | 2 | 2 | 2026-WS | Mathematik I | Yoda | 6 |
 
 - `id`: **primary key**; `program_id`: **foreign key** pointing to a program
@@ -212,7 +211,7 @@ Tables, keys and SQL
 - A course has **many** students and **many** rooms
 - → separate tables that point back to the course
 
-| course_id | matrikel | name | program |
+| course_id | student_id | name | program |
 |---|---|---|---|
 | 1 | 12345 | Luke Skywalker | AIN |
 | 1 | 23456 | Mace Windu | AIN |
@@ -230,7 +229,7 @@ Tables, keys and SQL
 CREATE TABLE IF NOT EXISTS program_row (id INTEGER PRIMARY KEY, name TEXT, title TEXT)
 CREATE TABLE IF NOT EXISTS course_row (id INTEGER PRIMARY KEY, program_id INTEGER,
                                        semester TEXT, title TEXT, professor TEXT, ects INTEGER)
-CREATE TABLE IF NOT EXISTS student_row (course_id INTEGER, matrikel INTEGER,
+CREATE TABLE IF NOT EXISTS student_row (course_id INTEGER, student_id INTEGER,
                                         name TEXT, program TEXT)
 CREATE TABLE IF NOT EXISTS room_row (course_id INTEGER, idx INTEGER,
                                      name TEXT, seats INTEGER)
@@ -375,7 +374,7 @@ db.run(ProgramRow.select.filter(_.name === "AIN").map(_.title))
 def courses: List[Course] = client.transaction { db =>
   db.run(CourseRow.select.sortBy(_.id)).map { r =>
     val students = db.run(StudentRow.select.filter(_.courseId === r.id))
-      .map(s => Student(s.matrikel, s.name, s.program))
+      .map(s => Student(s.studentId, s.name, s.program))
     val rooms = db.run(RoomRow.select.filter(_.courseId === r.id).sortBy(_.idx))
       .map(rm => Room(rm.name, rm.seats))
     Course(r.id, r.programId, r.semester, r.title, r.professor, r.ects,
