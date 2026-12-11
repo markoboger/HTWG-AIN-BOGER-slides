@@ -226,6 +226,8 @@ class Controller() extends IController {
   val fileIo = injector.getInstance(classOf[FileIO])
 ```
 
+- Place the module with the bindings (here `WizardModule`) next to the file with the `main` method.
+
 ---
 
 # Given/Using for DI in Scala 3
