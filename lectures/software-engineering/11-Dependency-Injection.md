@@ -25,7 +25,7 @@ _footer: ""
 </div>
 <div>
 
-![h:430](assets/se11-s02-1.png)
+![h:430](assets/SE11-slide02-direct-dependency.drawio.svg)
 
 </div>
 </div>
@@ -42,7 +42,7 @@ _footer: ""
 </div>
 <div>
 
-![h:430](assets/se11-s03-1.png)
+![h:430](assets/SE11-slide03-dependency-on-interface.drawio.svg)
 
 </div>
 </div>
@@ -59,7 +59,7 @@ _footer: ""
 </div>
 <div>
 
-![h:430](assets/se11-s04-1.png)
+![h:430](assets/SE11-slide04-implementation-package.drawio.svg)
 
 </div>
 </div>
@@ -72,7 +72,7 @@ _footer: ""
 
 <div style="text-align:center;">
 
-![h:400](assets/se11-s05-1.png) ![h:400](assets/se11-s05-2.png)
+![h:400](assets/SE11-slide05-factory.drawio.svg)
 
 </div>
 
@@ -88,7 +88,7 @@ _footer: ""
 </div>
 <div>
 
-![h:430](assets/se11-s06-1.png)
+![h:430](assets/SE11-slide06-constructor-injection.drawio.svg)
 
 </div>
 </div>
@@ -105,7 +105,7 @@ _footer: ""
 </div>
 <div>
 
-![h:430](assets/se11-s07-1.png)
+![h:430](assets/SE11-slide07-dependency-injection.drawio.svg)
 
 </div>
 </div>
