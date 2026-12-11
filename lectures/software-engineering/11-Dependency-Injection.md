@@ -248,6 +248,371 @@ class TUI(using controller: IController) extends UI {
 
 ---
 
+<!-- _class: kapitel -->
+
+## Architecture Tests
+# ArchUnit
+
+Making architecture rules executable
+
+---
+
+# Conventions Nobody Checks
+
+- Our DI rules so far are **conventions**:
+  - Depend on the interface, not on the implementation
+  - Keep implementation packages hidden from other components
+  - Only the composition root creates the instances
+- The compiler does not check them. A single wrong `import` is enough to break them.
+- Code reviews miss it, and the architecture erodes slowly.
+- **Idea:** write the rules as tests. A violation fails `sbt test` and the build.
+
+---
+
+# What is ArchUnit?
+
+<style scoped>
+pre { font-size: 22px; }
+</style>
+
+- A library by TNG Technology Consulting (`com.tngtech.archunit`) to test architecture with unit tests
+- It reads the compiled **bytecode**, so it works for Scala as well as Java
+- Rules are plain code in a test framework, here ScalaTest (recall lecture 05)
+
+**Build dependency** (`build.sbt`), current versions:
+```scala
+libraryDependencies ++= Seq(
+  "com.tngtech.archunit" %  "archunit"  % "1.5.1"  % Test,
+  "org.scalatest"        %% "scalatest" % "3.2.19" % Test
+)
+```
+
+---
+
+# Importing the Classes
+
+<style scoped>
+pre { font-size: 20px; }
+</style>
+
+```scala
+import com.tngtech.archunit.core.domain.JavaClasses
+import com.tngtech.archunit.core.importer.{ClassFileImporter, ImportOption}
+import org.scalatest.wordspec.AnyWordSpec
+
+class ArchitectureSpec extends AnyWordSpec:
+
+  val classes: JavaClasses = new ClassFileImporter()
+    .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+    .importPackages("de.htwg.se.chess")
+```
+
+- `importPackages` scans the classpath for the package and all subpackages
+- `DO_NOT_INCLUDE_TESTS` keeps your test classes out of the analysis
+- Importing is the slow part: do it **once** per suite, not per rule
+
+---
+
+# Anatomy of a Rule
+
+<style scoped>
+pre { font-size: 22px; }
+</style>
+
+```scala
+noClasses().that().resideInAPackage("..model..")
+  .should().dependOnClassesThat().resideInAPackage("..controller..")
+  .check(classes)
+```
+
+- It reads like a sentence: *no classes that reside in model should depend on classes that reside in controller*
+- `.check(classes)` throws an `AssertionError` with all violations, so the test fails
+- Package patterns: `..model..` = any package with a segment `model`, `(*)` = capture one segment
+- A name without dots, like `"de.htwg.se.chess"`, matches exactly that package
+
+---
+
+# Our Example: Chess in MVC
+
+<style scoped>
+pre { font-size: 19px; }
+</style>
+
+<div class="columns" style="grid-template-columns: 1fr 1fr; align-items: start;">
+<div>
+
+```text
+de.htwg.se.chess
+  ChessApp           composition root
+  aview/             Tui, Gui
+  controller/        IController
+    impl/            Controller
+  model/             Board, Piece
+  util/              Observer
+```
+
+</div>
+<div>
+
+- The generic principle is **View**. In our projects the view package is named **`aview`**, so that it sorts alphabetically first among the folders
+- **View** (`aview`) uses the Controller only
+- **Controller** uses the Model
+- **Model** knows nobody above
+- **util** (Observer) is used by all
+- `controller.impl` is created only in `ChessApp` (given `IController`)
+
+</div>
+</div>
+
+---
+
+# MVC Rules: Dependencies
+
+<style scoped>
+pre { font-size: 17px; }
+</style>
+
+```scala
+"The model" should {
+  "not depend on controller or view" in {
+    noClasses().that().resideInAPackage("..model..")
+      .should().dependOnClassesThat()
+      .resideInAnyPackage("..controller..", "..aview..")
+      .check(classes)
+  }
+}
+
+"The controller" should {
+  "not depend on the view" in {
+    noClasses().that().resideInAPackage("..controller..")
+      .should().dependOnClassesThat().resideInAPackage("..aview..")
+      .check(classes)
+  }
+}
+```
+
+- Same rules as in lecture 05. In this project the view package is called `aview`, so we match `..aview..`
+
+---
+
+# MVC Rules: Layered Architecture
+
+<style scoped>
+pre { font-size: 18px; }
+</style>
+
+```scala
+import com.tngtech.archunit.library.Architectures.layeredArchitecture
+
+"The MVC layers" should {
+  "only be accessed from above" in {
+    layeredArchitecture().consideringOnlyDependenciesInLayers()
+      .layer("View").definedBy("..aview..")
+      .layer("Controller").definedBy("..controller..")
+      .layer("Model").definedBy("..model..")
+      .whereLayer("View").mayNotBeAccessedByAnyLayer()
+      .whereLayer("Controller").mayOnlyBeAccessedByLayers("View")
+      .whereLayer("Model").mayOnlyBeAccessedByLayers("Controller")
+      .check(classes)
+  }
+}
+```
+
+- Strict: the View may only access the Controller, the Controller may only access the Model, and the Model reaches nothing above it. All access to the Model goes through the Controller
+- `consideringOnlyDependenciesInLayers` ignores `util` and `ChessApp`, which belong to no layer
+
+---
+
+# Cycles and Hidden Implementations
+
+<style scoped>
+pre { font-size: 18px; }
+</style>
+
+**No cycles** between the packages of our application:
+```scala
+import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
+
+slices().matching("de.htwg.se.chess.(*)..").should().beFreeOfCycles().check(classes)
+```
+
+**DI rule:** only the composition root may use the implementation package:
+```scala
+noClasses()
+  .that().resideOutsideOfPackages("..controller.impl..", "de.htwg.se.chess")
+  .should().dependOnClassesThat().resideInAPackage("..controller.impl..")
+  .check(classes)
+```
+
+- Everyone else, like the Tui, has to use `IController` and receives the instance by injection
+
+---
+
+# When a Rule Fails
+
+<style scoped>
+pre { font-size: 14px; }
+</style>
+
+A `Gui` class that reads the model directly, run with `sbt test`:
+```text
+Architecture Violation [Priority: MEDIUM] - Rule 'Layered architecture considering only dependencies in layers, consisting of
+layer 'View' ('..aview..')
+layer 'Controller' ('..controller..')
+layer 'Model' ('..model..')
+where layer 'View' may not be accessed by any layer
+where layer 'Controller' may only be accessed by layers ['View']
+where layer 'Model' may only be accessed by layers ['Controller']' was violated (3 times):
+Method <de.htwg.se.chess.aview.Gui.empty()> calls method <de.htwg.se.chess.model.Board$.empty()> in (Gui.scala:8)
+Method <de.htwg.se.chess.aview.Gui.empty()> gets field <de.htwg.se.chess.model.Board$.MODULE$> in (Gui.scala:8)
+Method <de.htwg.se.chess.aview.Gui.empty()> has return type <de.htwg.se.chess.model.Board> in (Gui.scala:0)
+```
+
+- The report names the rule, the offending class, the line and the kind of dependency
+- One Scala line (`Board.empty`) produces three violations
+
+---
+
+# ArchUnit on Scala: Caveats
+
+<style scoped>
+li { font-size: 0.85em; }
+</style>
+
+- ArchUnit sees **bytecode**, not Scala source:
+  - A companion `object Board` is a class `Board$` with an **empty simple name**. Match by package, or by the full name
+  - Top-level definitions land in generated classes like `ChessApp$package$`
+  - Compiler-generated classes and lambdas appear as dependencies, too
+  - Scala annotations (`StaticAnnotation`) are invisible, Java annotations are visible
+- **Typos in package names:** `..view..` does not match the package `aview`, so the rule would check nothing. ArchUnit refuses and fails with:
+```text
+Rule 'no classes that reside in a package '..view..' should depend on classes
+that reside in a package '..model..'' failed to check any classes.
+```
+- Exclude test classes, otherwise your specs are analysed as well
+
+---
+
+<!-- _class: kapitel -->
+
+## ArchUnit for Scala 3
+# ArcSpec
+
+My own project: not yet usable for you
+
+---
+
+# ArcSpec: ArchUnit in Scala 3
+
+<style scoped>
+li { font-size: 0.95em; }
+</style>
+
+- A thin Scala 3 layer over ArchUnit 1.5.1, developed by me
+- It only **builds ArchUnit's own rule objects**. ArchUnit imports the classes, checks the rules and writes the same violation messages
+- Scala 3 features: `opaque type` package patterns (`pkg"..model.."`), `given`/`using` for the imported classes, `enum`, layers as values
+- Rules are written in Scala 3 and read like sentences: `noClasses.in(pkg"..model..") should dependOn(pkg"..aview..")`
+- Invalid rules do not compile: a double negation, a plain `String` where a package pattern is expected, or a layer name that does not exist
+- **Status: not yet usable for you and not yet published on Maven Central.** Until then, build it yourself from the repository
+
+---
+
+# ArcSpec: Clone and Build the JARs
+
+<style scoped>
+pre { font-size: 17px; }
+</style>
+
+Clone the repository and build both modules:
+```bash
+git clone https://gitlab.com/marko.boger/arcspec.git
+cd arcspec
+sbt "core/package" "scalatest/package"
+```
+
+Two JARs are created (the version is a snapshot generated from git):
+```text
+core/target/scala-3.3.9/arcspec-core_3-<version>.jar
+scalatest/target/scala-3.3.9/arcspec-scalatest_3-<version>.jar
+```
+
+- `core` is the DSL, `scalatest` adds the ScalaTest integration (`ArcSpec`, `verify`, `.holds`)
+- The JARs do not contain ArchUnit or ScalaTest, so your project declares them itself
+- Alternatively, `sbt publishLocal` installs both modules into `~/.ivy2/local`
+
+---
+
+# ArcSpec: Use It in Your Own Project
+
+<style scoped>
+pre { font-size: 16px; }
+</style>
+
+**Way 1: unmanaged JARs.** Copy both JARs into a `lib/` folder of your project. sbt puts every JAR in `lib/` on the classpath:
+```text
+your-project/
+  build.sbt
+  lib/
+    arcspec-core_3.jar
+    arcspec-scalatest_3.jar
+```
+
+`build.sbt`:
+```scala
+libraryDependencies ++= Seq(
+  "com.tngtech.archunit" %  "archunit"  % "1.5.1"  % Test,
+  "org.scalatest"        %% "scalatest" % "3.2.19" % Test
+)
+```
+
+**Way 2: `publishLocal`.** Add the local version to `libraryDependencies`:
+```scala
+"io.gitlab.marko.boger" %% "arcspec-core"      % "<version>" % Test,
+"io.gitlab.marko.boger" %% "arcspec-scalatest" % "<version>" % Test
+```
+
+---
+
+# ArcSpec: The MVC Check
+
+<style scoped>
+pre { font-size: 14px; }
+</style>
+
+```scala
+import arcspec.*
+import arcspec.scalatest.ArcSpec
+import java.nio.file.Path
+import org.scalatest.wordspec.AnyWordSpec
+
+class ArchitectureArcSpec extends AnyWordSpec, ArcSpec:
+
+  given Scope = Scope.fromPaths(Path.of("target/scala-3.3.9/classes"))
+
+  private val view       = Layer("View", pkg"..aview..")
+  private val controller = Layer("Controller", pkg"..controller..")
+  private val model      = Layer("Model", pkg"..model..")
+
+  "The model" should {
+    "not depend on controller or view" in {
+      verify(noClasses.in(pkg"..model..") should dependOn(packages(pkg"..controller..", pkg"..aview..")))
+    }
+  }
+
+  "The MVC layers" should {
+    "only be accessed from above" in {
+      verify(
+        layered(view, controller, model)
+          .consideringOnlyDependenciesInLayers
+          .where(view).mayNotBeAccessedByAnyLayer
+          .where(controller).mayOnlyBeAccessedBy(view)
+          .where(model).mayOnlyBeAccessedBy(controller))
+    }
+  }
+```
+
+---
+
 <!-- _class: aufgabe -->
 
 # Task: Use Dependency Injection
@@ -257,6 +622,27 @@ class TUI(using controller: IController) extends UI {
 - Create an Injector in your main
 - Create Instances of your Components
 - Inject your Component Instances into the other Components
+
+---
+
+<!-- _class: aufgabe -->
+
+# Task: Check Your Architecture
+
+<style scoped>
+li, p { font-size: 18px; }
+</style>
+
+**a) MVC**
+- Check the MVC architecture of your game with ArchUnit **or** ArcSpec: Model does not depend on Controller or View, Controller does not depend on View
+- Layered rule: View only accesses Controller, Controller only accesses Model, all Model access goes through the Controller. No package cycles
+
+**b) Components**
+- All functionality lives in components, e.g. `controller` and `fileio`. Each component has an outward-facing **interface package** and an inner **`impl`** package
+- Only interface packages may be imported from outside. Each interface provides a **factory** for accessing the implementation
+- Hints: for each component `c`, no class outside `..c..` may depend on `..c.impl..` (the factory in the interface package is inside `..c..`, so it is allowed). The factory is a method of the interface's companion object in the interface package
+
+- Break a rule on purpose, read the report, then fix it
 
 ---
 
