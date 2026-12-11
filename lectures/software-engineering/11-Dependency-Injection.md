@@ -112,6 +112,23 @@ _footer: ""
 
 ---
 
+# Binding to a Factory
+
+<div class="columns" style="grid-template-columns: 1.2fr 1fr; align-items: start;">
+<div>
+
+- The configuration can also bind InterfaceB to the ClassBFactory instead of binding it directly to ClassB.
+
+</div>
+<div>
+
+![h:430](assets/SE11-slide08-bind-to-factory.drawio.svg)
+
+</div>
+</div>
+
+---
+
 # DI Frameworks
 
 - DI Frameworks can make use of the DI Pattern and make the introduction simple. They essentially work by providing Factories on the fly.
