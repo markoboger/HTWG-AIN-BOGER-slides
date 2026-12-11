@@ -498,7 +498,7 @@ that reside in a package '..model..'' failed to check any classes.
 ## ArchUnit for Scala 3
 # ArcSpec
 
-My own project: not yet usable for you
+My own project: not yet publicly available
 
 ---
 
@@ -513,7 +513,7 @@ li { font-size: 0.95em; }
 - Scala 3 features: `opaque type` package patterns (`pkg"..model.."`), `given`/`using` for the imported classes, `enum`, layers as values
 - Rules are written in Scala 3 and read like sentences: `noClasses.in(pkg"..model..") should dependOn(pkg"..aview..")`
 - Invalid rules do not compile: a double negation, a plain `String` where a package pattern is expected, or a layer name that does not exist
-- **Status: not yet usable for you and not yet published on Maven Central.** Until then, build it yourself from the repository
+- **Status: not yet publicly available and not yet published on Maven Central.** Until then, build it yourself from the repository
 
 ---
 
