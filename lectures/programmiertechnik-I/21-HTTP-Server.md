@@ -12,7 +12,7 @@ _footer: ""
 ## Programmiertechnik I
 # Lecture 21: HTTP Server
 
-<p class="small">Running example: saillog · git tag <code>v21-http</code> · branch <code>feature/21-http</code></p>
+<p class="small">Clients, servers and HTTP: a REST API for the Hochschule with Cask</p>
 
 ---
 
@@ -31,7 +31,6 @@ In this lecture you will learn
 - what a **REST API** is and how to design one
 - how to write an HTTP server in Scala with **Cask**
 - how to return **JSON** and proper **status codes**
-- how to **upload** a GPS track to the server
 - how to test a server with **curl**
 
 ---
@@ -45,17 +44,32 @@ Clients, servers and HTTP
 
 ---
 
+# URLs, Hosts and Ports
+
+```text
+http://localhost:8080/api/courses?programId=1
+└┬─┘   └───┬───┘ └┬─┘└─────┬────┘ └────┬────┘
+scheme    host   port     path       query
+```
+
+- **host**: which computer – `localhost` is your own machine
+- **port**: which program on that computer – our server listens on **8080**
+- Port 80 (`http`) and 443 (`https`) are the defaults browsers use
+- `https`: the same HTTP, but encrypted (TLS)
+
+---
+
 # Client and Server
 
-- The logbook so far runs on **one** computer
-- The crew wants to see trips on their **phones** and upload tracks
+- The Hochschule data so far lives on **one** computer
+- Students and professors want to see courses on their **phones** and upload course files
 - → a **server** that keeps the data, **clients** that ask for it
 
 ```text
-  phone / browser / curl                      saillog server
+  phone / browser / curl                      Hochschule server
   ───────────────────────    request  ──▶    ─────────────────
-                             ◀── response      LogbookRepository
-                                               logbook.db
+                             ◀── response      HochschuleRepository
+                                               hochschule.db
 ```
 
 - The language they speak: **HTTP** (Hypertext Transfer Protocol)
@@ -65,18 +79,21 @@ Clients, servers and HTTP
 # An HTTP Request
 
 ```text
-POST /api/trips?boat=2&title=Upload&date=2026-09-20 HTTP/1.1
+POST /api/courses?programId=1&semester=2027-SS HTTP/1.1
 Host: localhost:8080
 Content-Type: application/x-www-form-urlencoded
-Content-Length: 515
+Content-Length: 457
 
-<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" ...
+{
+  "title": "Lightsaber 101",
+  "professor": "Yoda",
+  "ects": 6,
+  "students": [ ...
 ```
 
 - **Method**: what to do – `GET`, `POST`, `PUT`, `DELETE`
-- **Path**: which resource – `/api/trips`
-- **Query**: parameters after `?` – `boat=2&title=Upload`
+- **Path**: which resource – `/api/courses`
+- **Query**: parameters after `?` – `programId=1&semester=2027-SS`
 - **Headers**: metadata, then an empty line, then the **body**
 
 ---
@@ -86,9 +103,9 @@ Content-Length: 515
 ```text
 HTTP/1.1 201 Created
 Content-Type: application/json
-Content-Length: 42
+Content-Length: 46
 
-{"id":4,"points":4,"nm":4.393303678701589}
+{"id":3,"title":"Lightsaber 101","students":4}
 ```
 
 | Code | Meaning |
@@ -103,31 +120,16 @@ Content-Length: 42
 
 # HTTP Methods
 
-| Method | Meaning | Safe? | Body? |
+| Method | Meaning | Idempotent? | Body? |
 |---|---|---|---|
 | `GET` | read a resource | yes | no |
 | `POST` | create something / send data | no | yes |
-| `PUT` | replace a resource | no | yes |
-| `DELETE` | remove a resource | no | no |
+| `PUT` | replace a resource | yes | yes |
+| `DELETE` | remove a resource | yes | no |
 
-- **Safe**: does not change anything on the server
+- **Idempotent**: repeating the request has the same effect as sending it once
 - Browsers send `GET` when you open a link and `POST` for most forms
 - `GET` requests may be repeated, cached, bookmarked
-
----
-
-# URLs, Hosts and Ports
-
-```text
-http://localhost:8080/api/trips?season=2026
-└┬─┘   └───┬───┘ └┬─┘└────┬───┘ └────┬────┘
-scheme    host   port    path       query
-```
-
-- **host**: which computer – `localhost` is your own machine
-- **port**: which program on that computer – our server listens on **8080**
-- Port 80 (`http`) and 443 (`https`) are the defaults browsers use
-- `https`: the same HTTP, but encrypted (TLS)
 
 ---
 
@@ -148,20 +150,20 @@ Resources and URLs
 
 | Request | Meaning |
 |---|---|
-| `GET /api/boats` | all boats |
-| `GET /api/trips` | all trips |
-| `GET /api/trips?season=2026` | trips of one season |
-| `GET /api/trips/2` | one trip |
-| `POST /api/trips?boat=..&title=..&date=..` | upload a track, create a trip |
-| `GET /api/stats/nm-per-boat` | statistics |
+| `GET /api/programs` | all programs |
+| `GET /api/courses` | all courses |
+| `GET /api/courses?programId=1` | courses of one program |
+| `GET /api/courses/2` | one course |
+| `POST /api/courses?programId=..&semester=..` | upload a course file, create a course |
+| `GET /api/stats/ects-per-program` | statistics |
 
 ---
 
 # Designing URLs
 
-- **Nouns**, not verbs: `/api/trips`, not `/api/getTrips`
-- **Plural** for collections, an id for one element: `/api/trips/2`
-- **Query parameters** for filters: `?season=2026`
+- **Nouns**, not verbs: `/api/courses`, not `/api/getCourses`
+- **Plural** for collections, an id for one element: `/api/courses/2`
+- **Query parameters** for filters: `?programId=1`
 - `/api` prefix: separates machine-readable JSON from the HTML pages (Lecture 22)
 - The **status code** carries the outcome – not a field in the JSON
 
@@ -187,7 +189,7 @@ A simple HTTP server for Scala
 ```
 
 ```scala
-"com.lihaoyi" %% "cask" % "0.11.3"     // build.sbt
+mvn"com.lihaoyi::cask:0.11.3"     // Mill: build.mill
 ```
 
 ---
@@ -200,10 +202,10 @@ A simple HTTP server for Scala
 
 object Hello extends cask.MainRoutes:
   @cask.get("/")
-  def hello() = "Hello, sailors!"
+  def hello() = "Hello, Padawans!"
 
   @cask.get("/greet/:name")
-  def greet(name: String) = s"Ahoy, $name!"
+  def greet(name: String) = s"Greetings, $name!"
 
   initialize()
 ```
@@ -214,15 +216,15 @@ object Hello extends cask.MainRoutes:
 
 ---
 
-# The saillog Server
+# The Hochschule Server
 
 ```scala
-object LogbookServer extends cask.MainRoutes:
+object HochschuleServer extends cask.MainRoutes:
   override def host = "0.0.0.0"
   override def port = 8080
 
-  val repo: LogbookRepository = SqlRepository("jdbc:sqlite:logbook.db")
-  if repo.boats.isEmpty then SampleData.fill(repo, os.pwd / "data")
+  val repo: HochschuleRepository = SqlRepository("jdbc:sqlite:hochschule.db")
+  if repo.programs.isEmpty then SampleData.fill(repo, os.pwd / "data")
 
   def json[T: Writer](value: T, status: Int = 200) =
     cask.Response(writeJs(value), statusCode = status)
@@ -237,33 +239,33 @@ object LogbookServer extends cask.MainRoutes:
 # GET Routes
 
 ```scala
-@cask.get("/api/boats")
-def boats() = json(repo.boats)
+@cask.get("/api/programs")
+def programs() = json(repo.programs)
 
-@cask.get("/api/trips")
-def trips(season: Option[Int] = None) =
-  json(repo.trips.filter(t => season.forall(_ == t.date.getYear)))
+@cask.get("/api/courses")
+def courses(programId: Option[Int] = None) =
+  json(repo.courses.filter(c => programId.forall(_ == c.programId)))
 ```
 
 - Method parameters not in the path are **query parameters**
-- `Option[Int] = None`: optional – `/api/trips` and `/api/trips?season=2026` both work
-- Cask converts `"2026"` to `Int` – or answers `400 Bad Request`
+- `Option[Int] = None`: optional – `/api/courses` and `/api/courses?programId=1` both work
+- Cask converts `"1"` to `Int` – or answers `400 Bad Request`
 
 ---
 
 # Not Found: 404
 
 ```scala
-@cask.get("/api/trips/:id")
-def trip(id: Int) = repo.trip(id) match
-  case Some(t) => json(t)
-  case None    => json(ujson.Obj("error" -> s"no trip $id"), 404)
+@cask.get("/api/courses/:id")
+def course(id: Int) = repo.course(id) match
+  case Some(c) => json(c)
+  case None    => json(ujson.Obj("error" -> s"no course $id"), 404)
 ```
 
 ```text
-$ curl -i localhost:8080/api/trips/99
+$ curl -i localhost:8080/api/courses/99
 HTTP/1.1 404 Not Found
-{"error":"no trip 99"}
+{"error":"no course 99"}
 ```
 
 - `Option` from the repository → status code in HTTP
@@ -274,19 +276,21 @@ HTTP/1.1 404 Not Found
 # Upload: POST with a Body
 
 ```scala
-@cask.post("/api/trips")
-def upload(boat: Int, title: String, date: String, format: String = "gpx",
+@cask.post("/api/courses")
+def upload(programId: Int, semester: String, format: String = "json",
            request: cask.Request) =
   val text = request.text()
-  val track = if format == "csv" then Csv.parse(text.linesIterator.toSeq)
-              else Gpx.parse(text)
-  val trip = Trip(repo.nextTripId, boat, LocalDate.parse(date), title, Nil, track)
-  repo.addTrip(trip)
-  json(ujson.Obj("id" -> trip.id, "points" -> track.size,
-                 "nm" -> Geo.distanceNm(track)), 201)
+  val parsed = if format == "csv" then files.Csv.parse(text.linesIterator.toSeq)
+               else read[files.Course](text)
+  val course = Course(repo.nextCourseId, programId, semester, parsed.title,
+                      parsed.professor, parsed.ects, parsed.students, Nil)
+  repo.addCourse(course)
+  json(ujson.Obj("id" -> course.id, "title" -> course.title,
+                 "students" -> course.students.size), 201)
 ```
 
 - `request: cask.Request` gives access to the raw body
+- The course file from Lecture 19 (title, professor, ECTS, students) gets an id, a program and a semester
 - Parsers from Lecture 19, repository from Lecture 20 – **reused**, not rewritten
 
 ---
@@ -294,31 +298,31 @@ def upload(boat: Int, title: String, date: String, format: String = "gpx",
 # Statistics
 
 ```scala
-@cask.get("/api/stats/nm-per-boat")
-def nmPerBoat() = json(repo.nmPerBoat)
+@cask.get("/api/stats/ects-per-program")
+def ectsPerProgram() = json(repo.ectsPerProgram)
 
 initialize()
 ```
 
 ```text
-$ curl localhost:8080/api/stats/nm-per-boat
-{"Dock":13.540202695398975,"X99 Expresso":9.146899016697386}
+$ curl localhost:8080/api/stats/ects-per-program
+{"AIN":6,"KIB":6}
 ```
 
 - With SQLite behind it, the `JOIN … GROUP BY` from Lecture 20 runs in the database
-- `Map[String, Double]` becomes a JSON object automatically
+- `Map[String, Int]` becomes a JSON object automatically
 
 ---
 
 # JSON over HTTP
 
 ```text
-$ curl -i localhost:8080/api/boats
+$ curl -i localhost:8080/api/programs
 HTTP/1.1 200 OK
 Content-Type: application/json
-Content-Length: 92
+Content-Length: 122
 
-[{"id":1,"name":"Dock","kind":"Motorboat"},{"id":2,"name":"X99 Expresso","kind":"Keelboat"}]
+[{"id":1,"name":"AIN","title":"Applied Computer Science"},{"id":2,"name":"KIB","title":"Applied Artificial Intelligence"}]
 ```
 
 - `writeJs` produces a `ujson.Value` – Cask sends it with `Content-Type: application/json`
@@ -339,12 +343,11 @@ The command line HTTP client
 # Starting the Server
 
 ```bash
-git checkout v21-http
-sbt "runMain saillog.web.LogbookServer"
+./mill hochschule.run
 ```
 
 - The server keeps running – stop it with `Ctrl+C`
-- Open `http://localhost:8080/api/boats` in the browser: you see JSON
+- Open `http://localhost:8080/api/programs` in the browser: you see JSON
 - For `POST` and headers we need a better client: **curl**
 - Alternatives: the REST Client extension in VS Code, Postman, Bruno
 
@@ -353,11 +356,11 @@ sbt "runMain saillog.web.LogbookServer"
 # curl: GET
 
 ```text
-$ curl localhost:8080/api/boats
-[{"id":1,"name":"Dock","kind":"Motorboat"},{"id":2,"name":"X99 Expresso","kind":"Keelboat"}]
+$ curl localhost:8080/api/programs
+[{"id":1,"name":"AIN","title":"Applied Computer Science"},{"id":2,"name":"KIB","title":"Applied Artificial Intelligence"}]
 
-$ curl "localhost:8080/api/trips?season=2026"
-[{"id":2,"boatId":2,"date":"2026-07-02","title":"Evening round","crew":[...
+$ curl "localhost:8080/api/courses?programId=1"
+[{"id":1,"programId":1,"semester":"2026-WS","title":"Lightsaber 101","professor":"Yoda","ects":6,"students":[...
 ```
 
 - `curl URL` sends a `GET` and prints the body
@@ -366,42 +369,58 @@ $ curl "localhost:8080/api/trips?season=2026"
 
 ---
 
-# curl: Uploading a Track
+# curl: Uploading a Course File
 
 ```text
-$ curl -X POST --data-binary @data/konstanz-meersburg.gpx \
-    "localhost:8080/api/trips?boat=2&title=Upload&date=2026-09-20"
-{"id":4,"points":4,"nm":4.393303678701589}
+$ curl -X POST --data-binary @data/course.json \
+    "localhost:8080/api/courses?programId=1&semester=2027-SS"
+{"id":3,"title":"Lightsaber 101","students":4}
 
-$ curl -X POST --data-binary @data/abendrunde.csv \
-    "localhost:8080/api/trips?boat=1&title=CSV&date=2026-09-21&format=csv"
-{"id":5,"points":3,"nm":4.753595337995797}
+$ curl -X POST --data-binary @data/students.csv \
+    "localhost:8080/api/courses?programId=2&semester=2027-SS&format=csv"
+{"id":4,"title":"Lightsaber 101","students":4}
 ```
 
 - `--data-binary @file`: send the file unchanged as the body
-- The new trips appear in `GET /api/trips` – and in `logbook.db`
+- The new courses appear in `GET /api/courses` – and in `hochschule.db`
+
+---
+
+# Postman: the Same Requests with a GUI
+
+- **Postman**: a desktop app to **build, send and save** HTTP requests – and to look at the response
+- **Collections**: group requests, e.g. one collection "Hochschule API"
+- **Environments**: variables such as `{{baseUrl}}` = `http://localhost:8080` – switch the server in one place
+
+| curl | Postman |
+|---|---|
+| `curl "localhost:8080/api/courses?programId=1"` | `GET`, URL `{{baseUrl}}/api/courses`, tab **Params**: `programId` = `1` |
+| `curl -X POST --data-binary @data/course.json "…/api/courses?programId=1&semester=2027-SS"` | `POST`, same URL, **Params**: `programId`, `semester`; tab **Body** → `raw` (JSON) or `binary` (select the file) |
+
+- Postman can **import** a curl command: **Import** → paste the `curl …` text → request is created
+- Same HTTP underneath: method, URL, query, headers, body
 
 ---
 
 # What Can Go Wrong?
 
-- Broken GPX (`kaputt.gpx`) → exception in `Gpx.parse` → **500**
-  - better: `Gpx.read`-style `Try`, answer **400 Bad Request** with a message
-- Unknown boat id → trip is stored anyway
-  - better: check `repo.boat(boat)` first
+- Broken course file (`data/broken/course.json`, `"ects": "six"`) → exception in `read` → **500**
+  - better: `Json.read`-style `Try`, answer **400 Bad Request** with a message
+- Unknown program id → course is stored anyway
+  - better: check `repo.program(programId)` first
 - Missing parameter → Cask answers **400** by itself
 - Logging every request helps to find problems (Lecture 16)
 
 ---
 
-# Architecture at `v21-http`
+# Architecture of the Hochschule App
 
 ```text
-src/main/scala/saillog/
-  model/  Model, Geo, Stats                    Lecture 19
-  io/     Gpx, Csv, Json                       Lecture 19
-  repo/   LogbookRepository, JsonFile…, Sql…   Lecture 20
-  web/    LogbookServer                        Lecture 21
+src/main/scala/hochschule/
+  model/  Program, Course, Student, Room          Lecture 19/20
+  io/     Csv, Json                               Lecture 19
+  repo/   HochschuleRepository, JsonFile…, Sql…   Lecture 20
+  web/    HochschuleServer                        Lecture 21
 ```
 
 - Each layer only uses the layers **below** it
@@ -433,11 +452,11 @@ section { font-size: 20px; }
 
 # Task
 
-- Check out `v21-http`, start the server and try all curl commands of this lecture
-- Add `GET /api/stats/nm-per-season`
+- Start the server and try all curl commands of this lecture
+- Add `GET /api/stats/ects-per-semester`
 - Make the upload answer `400` with an error message for broken files
-- Add `GET /api/boats/:id` with a proper `404`
-- Bonus: upload a track from your phone (same Wi-Fi, use the computer's IP address)
+- Add `GET /api/programs/:id` with a proper `404`
+- Bonus: call the API from your phone (same Wi-Fi, use the computer's IP address)
 
 ---
 

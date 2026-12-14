@@ -12,7 +12,7 @@ _footer: ""
 ## Programmiertechnik I
 # Lecture 22: HTML
 
-<p class="small">Running example: saillog · git tag <code>v22-html</code> · branch <code>feature/22-html</code></p>
+<p class="small">From JSON to pages: HTML, forms and Cask for the Hochschule</p>
 
 ---
 
@@ -30,7 +30,7 @@ In this lecture you will learn
 - **semantic** elements: `header`, `nav`, `main`, `article`, `section`
 - links, lists and **tables**
 - **forms**: text, date, select and **file upload**
-- drawing a GPS track with inline **SVG**
+- drawing a bar chart with inline **SVG**
 - how Cask serves HTML pages and handles a form upload
 - why building HTML from **strings** is a bad idea
 
@@ -52,7 +52,7 @@ Documents for people
 - HTML = HyperText Markup Language
   - a tree of **elements**, written as **tags** – like XML (Lecture 19)
   - the browser turns the tree into a page
-- Same server, new routes: `/` instead of `/api/trips`
+- Same server, new routes: `/` instead of `/api/courses`
 
 ---
 
@@ -63,27 +63,27 @@ Documents for people
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Trips</title>
+  <title>Courses</title>
 </head>
 <body>
-  <h1>Sail Log</h1>
-  <p>Our trips on Lake Constance.</p>
+  <h1>Hochschule</h1>
+  <p>Our courses and students.</p>
 </body>
 </html>
 ```
 
 - `head`: information **about** the page (title, encoding, stylesheets)
 - `body`: what you **see**
-- `lang` and `charset`: language and encoding – important for “Törn” and “–”
+- `lang` and `charset`: language and encoding – important for “Übung” and “–”
 
 ---
 
 # Elements and Attributes
 
 ```html
-<a href="/trips/1">Konstanz – Meersburg</a>
+<a href="/courses/1">Lightsaber 101</a>
 <input id="title" name="title" required>
-<img src="boat.jpg" alt="Our motorboat Dock">
+<img src="yoda.jpg" alt="Professor Yoda">
 ```
 
 - An element: opening tag, content, closing tag
@@ -107,7 +107,7 @@ Documents for people
 | `<img src="…" alt="…">` | image with a text alternative |
 | `<nav>` | navigation area: the main links of a page |
 | `<main>` | the central content of the page, once per page |
-| `<article>` | self-contained content, e.g. a blog post, a comment – or a trip |
+| `<article>` | self-contained content, e.g. a blog post, a comment – or a course |
 
 - Choose elements by **meaning**, not by looks – the looks come in Lecture 23
 
@@ -117,13 +117,13 @@ Documents for people
 
 ```html
 <body>
-<header><h1>Sail Log</h1>
-  <nav><a href="/">Trips</a> | <a href="/trips/new">New trip</a></nav>
+<header><h1>Hochschule</h1>
+  <nav><a href="/">Courses</a> | <a href="/courses/new">New course</a></nav>
 </header>
 <main>
   <article>
-    <h2>Konstanz – Meersburg</h2>
-    <section><h3>Crew</h3> ... </section>
+    <h2>Lightsaber 101</h2>
+    <section><h3>Students</h3> ... </section>
   </article>
 </main>
 </body>
@@ -151,8 +151,8 @@ def page(title: String, body: String): String =
      |<html lang="en">
      |<head><meta charset="utf-8"><title>$title</title></head>
      |<body>
-     |<header><h1>Sail Log</h1>
-     |  <nav><a href="/">Trips</a> | <a href="/trips/new">New trip</a></nav>
+     |<header><h1>Hochschule</h1>
+     |  <nav><a href="/">Courses</a> | <a href="/courses/new">New course</a></nav>
      |</header>
      |<main>$body</main>
      |</body>
@@ -168,10 +168,10 @@ def page(title: String, body: String): String =
 
 ```html
 <table>
-  <thead><tr><th>Date</th><th>Trip</th><th>Boat</th><th>nm</th></tr></thead>
+  <thead><tr><th>Semester</th><th>Course</th><th>Program</th><th>ECTS</th></tr></thead>
   <tbody>
-    <tr><td>2025-06-14</td><td><a href="/trips/1">Konstanz – Meersburg</a></td>
-        <td>Dock</td><td>4.4</td></tr>
+    <tr><td>2026-WS</td><td><a href="/courses/1">Lightsaber 101</a></td>
+        <td>AIN</td><td>6</td></tr>
   </tbody>
 </table>
 ```
@@ -184,20 +184,20 @@ def page(title: String, body: String): String =
 # The Overview in Scala
 
 ```scala
-def tripRow(t: Trip, boat: String): String =
-  f"""<tr><td>${t.date}</td><td><a href="/trips/${t.id}">${t.title}</a></td>
-     |<td>$boat</td><td>${Geo.distanceNm(t.track)}%.1f</td></tr>""".stripMargin
+def courseRow(c: Course, program: String): String =
+  s"""<tr><td>${c.semester}</td><td><a href="/courses/${c.id}">${c.title}</a></td>
+     |<td>$program</td><td>${c.ects}</td></tr>""".stripMargin
 
-def overview(rows: List[(Trip, String)]): String =
-  page("Trips", s"""<h2>Trips</h2>
+def overview(rows: List[(Course, String)]): String =
+  page("Courses", s"""<h2>Courses</h2>
     |<table>
-    |  <thead><tr><th>Date</th><th>Trip</th><th>Boat</th><th>nm</th></tr></thead>
-    |  <tbody>${rows.map(tripRow).mkString("\n")}</tbody>
+    |  <thead><tr><th>Semester</th><th>Course</th><th>Program</th><th>ECTS</th></tr></thead>
+    |  <tbody>${rows.map(courseRow).mkString("\n")}</tbody>
     |</table>""".stripMargin)
 ```
 
-- One row per trip: `rows.map(tripRow).mkString`
-- `f"…%.1f"`: format the distance with one decimal
+- One row per course: `rows.map(courseRow).mkString`
+- The program is shown by **name** (AIN, KIB), not by its `programId`
 
 ---
 
@@ -208,10 +208,10 @@ def html(content: String, status: Int = 200) =
   cask.Response(content, statusCode = status,
                 headers = Seq("Content-Type" -> "text/html; charset=utf-8"))
 
-def boatName(id: Int): String = repo.boat(id).fold("?")(_.name)
+def programName(id: Int): String = repo.program(id).fold("?")(_.name)
 
 @cask.get("/")
-def index() = html(RawHtml.overview(repo.trips.map(t => (t, boatName(t.boatId)))))
+def index() = html(RawHtml.overview(repo.courses.map(c => (c, programName(c.programId)))))
 ```
 
 - The **Content-Type** header tells the browser: this is HTML, in UTF-8
@@ -238,20 +238,20 @@ Lists, sections and SVG
 
 ---
 
-# Trip Detail
+# Course Detail
 
 ```scala
-def detail(t: Trip, boat: String): String =
-  val crew = t.crew.map(c => s"<li>${c.name} (${c.role})</li>").mkString
-  // ... points: one <tr> per track point ...
-  page(t.title, f"""<article>
-    |<h2>${t.title}</h2>
-    |<p>${t.date} · $boat · ${Geo.distanceNm(t.track)}%.1f nm · ${Stats.avgSpeedKn(t)}%.1f kn</p>
-    |<section><h3>Track</h3>${trackSvg(t.track)}</section>
-    |<section><h3>Crew</h3><ul>$crew</ul></section>
-    |<section><h3>Track points</h3>
-    |<table><thead><tr><th>Time</th><th>Lat</th><th>Lon</th></tr></thead>
-    |<tbody>$points</tbody></table></section>
+def detail(c: Course, program: String, all: List[Course]): String =
+  val students = c.students.map(s => s"<li>${s.name} (${s.program})</li>").mkString
+  val rooms = c.rooms.map(r => s"<tr><td>${r.name}</td><td>${r.seats}</td></tr>").mkString
+  page(c.title, s"""<article>
+    |<h2>${c.title}</h2>
+    |<p>${c.semester} · $program · ${c.professor} · ${c.ects} ECTS</p>
+    |<section><h3>Students</h3><ul>$students</ul></section>
+    |<section><h3>Rooms</h3>
+    |<table><thead><tr><th>Room</th><th>Seats</th></tr></thead>
+    |<tbody>$rooms</tbody></table></section>
+    |<section><h3>Students per course</h3>${sizeSvg(all)}</section>
     |</article>""".stripMargin)
 ```
 
@@ -260,13 +260,13 @@ def detail(t: Trip, boat: String): String =
 # The Route: 200 or 404
 
 ```scala
-@cask.get("/trips/:id")
-def tripPage(id: Int) = repo.trip(id) match
-  case Some(t) => html(RawHtml.detail(t, boatName(t.boatId)))
-  case None    => html(RawHtml.page("Not found", s"<p>No trip $id</p>"), 404)
+@cask.get("/courses/:id")
+def coursePage(id: Int) = repo.course(id) match
+  case Some(c) => html(RawHtml.detail(c, programName(c.programId), repo.courses))
+  case None    => html(RawHtml.page("Not found", s"<p>No course $id</p>"), 404)
 ```
 
-- Exactly like the JSON route `/api/trips/:id` – only the representation differs
+- Exactly like the JSON route `/api/courses/:id` – only the representation differs
 - A 404 page is still a full HTML page
 
 ---
@@ -274,36 +274,39 @@ def tripPage(id: Int) = repo.trip(id) match
 # SVG: Vector Graphics in HTML
 
 ```html
-<svg viewBox="0 0 400 300" width="400" height="300">
-  <polyline points="0,300 122.7,282.4 269.7,217.2 400,160.5"
-            fill="none" stroke="navy" stroke-width="3"/>
+<svg viewBox="0 0 380 200" width="380" height="200">
+  <rect x="20"  y="100" width="70" height="100" fill="navy"/>
+  <rect x="110" y="100" width="70" height="100" fill="navy"/>
+  <rect x="200" y="0"   width="70" height="200" fill="navy"/>
+  <rect x="290" y="0"   width="70" height="200" fill="navy"/>
 </svg>
 ```
 
 - **SVG** (Scalable Vector Graphics): XML for drawings, can be written **inside** HTML
 - `viewBox`: the coordinate system – x to the right, **y downwards**
-- `polyline`: a line through a list of points – exactly what a track is
-- A map without a map library
+- `rect`: a rectangle from its top-left corner `x`, `y` with `width` and `height` – one bar per course
+- A chart without a chart library
 
 ---
 
-# From Coordinates to Pixels
+# From Numbers to Pixels
 
 ```scala
-def trackSvg(track: List[TrackPoint], w: Int = 400, h: Int = 300): String =
-  val lats = track.map(_.lat); val lons = track.map(_.lon)
-  val scale = math.min(w / (lons.max - lons.min max 1e-9),
-                       h / (lats.max - lats.min max 1e-9))
-  val points = track.map { p =>
-    f"${(p.lon - lons.min) * scale}%.1f,${h - (p.lat - lats.min) * scale}%.1f"
-  }.mkString(" ")
+def sizeSvg(courses: List[Course], h: Int = 200, barW: Int = 70, gap: Int = 20): String =
+  val w = courses.size * (barW + gap) + gap
+  val most = courses.map(_.students.size).maxOption.getOrElse(1).max(1)
+  val perStudent = h / most
+  val bars = courses.zipWithIndex.map { (c, i) =>
+    val height = c.students.size * perStudent
+    s"""<rect x="${gap + i * (barW + gap)}" y="${h - height}" width="$barW" height="$height" fill="navy"/>"""
+  }.mkString("\n  ")
   s"""<svg viewBox="0 0 $w $h" width="$w" height="$h">
-     |  <polyline points="$points" fill="none" stroke="navy" stroke-width="3"/>
+     |  $bars
      |</svg>""".stripMargin
 ```
 
-- Longitude → x, latitude → y; `h - …` because SVG's y axis points **down**
-- One `scale` for both axes keeps the shape
+- Number of students → bar height; `y = h - height` because SVG's y axis points **down**
+- One `perStudent` scale for all bars keeps the proportions
 
 ---
 
@@ -329,15 +332,13 @@ Sending data to the server
 # A Form with File Upload
 
 ```html
-<form method="post" action="/trips" enctype="multipart/form-data">
-  <label for="title">Title</label>
-  <input id="title" name="title" required>
-  <label for="date">Date</label>
-  <input id="date" name="date" type="date" required>
-  <label for="boat">Boat</label>
-  <select id="boat" name="boat">$options</select>
-  <label for="track">Track (GPX or CSV)</label>
-  <input id="track" name="track" type="file" accept=".gpx,.csv" required>
+<form method="post" action="/courses" enctype="multipart/form-data">
+  <label for="semester">Semester</label>
+  <input id="semester" name="semester" required>
+  <label for="programId">Program</label>
+  <select id="programId" name="programId">$options</select>
+  <label for="file">Course file (JSON or CSV)</label>
+  <input id="file" name="file" type="file" accept=".json,.csv" required>
   <button type="submit">Save</button>
 </form>
 ```
@@ -363,20 +364,20 @@ Sending data to the server
 # The Select Box
 
 ```scala
-def form(boats: List[Boat]): String =
-  val options = boats.map(b => s"""<option value="${b.id}">${b.name}</option>""").mkString
-  page("New trip", s"""<h2>New trip</h2>
-    |<form method="post" action="/trips" enctype="multipart/form-data">
+def form(programs: List[Program]): String =
+  val options = programs.map(p => s"""<option value="${p.id}">${p.name}</option>""").mkString
+  page("New course", s"""<h2>New course</h2>
+    |<form method="post" action="/courses" enctype="multipart/form-data">
     // ... fields as on the previous slide ...
 ```
 
 ```scala
-@cask.get("/trips/new")
-def newTrip() = html(RawHtml.form(repo.boats))
+@cask.get("/courses/new")
+def newCourse() = html(RawHtml.form(repo.programs))
 ```
 
-- The options come from the **repository**: a new boat appears automatically
-- The user sees the name, the server receives the **id**
+- The options come from the **repository**: a new program appears automatically
+- The user sees the name (AIN), the server receives the **id**
 
 ---
 
@@ -393,33 +394,34 @@ section { padding-top: 30px; }
 # Receiving the Upload
 
 ```scala
-@cask.postForm("/trips")
-def createTrip(title: String, date: String, boat: Int, track: cask.FormFile) =
-  val file = os.Path(track.filePath.get)
-  val text = os.read(file)
-  val points = if track.fileName.endsWith(".csv") then Csv.parse(text.linesIterator.toSeq)
-               else Gpx.parse(text)
-  val trip = Trip(repo.nextTripId, boat, LocalDate.parse(date), title, Nil, points)
-  repo.addTrip(trip)
-  cask.Redirect(s"/trips/${trip.id}")
+@cask.postForm("/courses")
+def createCourse(semester: String, programId: Int, file: cask.FormFile) =
+  val path = os.Path(file.filePath.get)
+  val text = os.read(path)
+  val parsed = if file.fileName.endsWith(".csv") then files.Csv.parse(text.linesIterator.toSeq)
+               else read[files.Course](text)
+  val course = Course(repo.nextCourseId, programId, semester, parsed.title,
+                      parsed.professor, parsed.ects, parsed.students, Nil)
+  repo.addCourse(course)
+  cask.Redirect(s"/courses/${course.id}")
 ```
 
 - `@cask.postForm`: the parameters are the form fields, by `name`
 - `cask.FormFile`: the uploaded file, saved to a temporary path
-- **Redirect** to the new trip – reloading the page does not upload twice
+- **Redirect** to the new course – reloading the page does not upload twice
 
 ---
 
 # Testing the Form with curl
 
 ```text
-$ curl -i -F title=Multipart -F date=2026-09-22 -F boat=1 \
-       -F track=@data/konstanz-meersburg.gpx localhost:8080/trips
+$ curl -i -F semester=2027-SS -F programId=1 \
+       -F file=@data/course.json localhost:8080/courses
 HTTP/1.1 301 Moved Permanently
-Location: /trips/4
+Location: /courses/3
 
-$ curl -s localhost:8080/trips/4 | grep "<h2"
-<h2>Multipart</h2>
+$ curl -s localhost:8080/courses/3 | grep "<h2"
+<h2>Lightsaber 101</h2>
 ```
 
 - `-F key=value`: a form field, `-F key=@file`: a file – sent as `multipart/form-data`
@@ -437,14 +439,15 @@ Why this will not scale
 
 ---
 
-# Let's Name a Trip …
+# Let's Name a Course …
 
 ```text
-$ curl --form-string 'title=<i>Tricky</i> & <b>bold</b>' -F date=2026-09-24 \
-       -F boat=1 -F track=@data/konstanz-meersburg.gpx localhost:8080/trips
+$ curl -F semester=2027-SS -F programId=1 \
+       -F file=@data/tricky.json localhost:8080/courses
+# tricky.json: "title": "<i>Tricky</i> & <b>bold</b>"
 
 $ curl -s localhost:8080/ | grep Tricky
-<tr><td>2026-09-24</td><td><a href="/trips/6"><i>Tricky</i> & <b>bold</b></a></td>
+<tr><td>2027-SS</td><td><a href="/courses/4"><i>Tricky</i> & <b>bold</b></a></td>
 ```
 
 - The title is inserted **as HTML** – the browser shows italic and bold
@@ -474,7 +477,7 @@ section { font-size: 20px; }
 - HTML: a tree of elements with attributes; `head` describes, `body` shows
 - Semantic elements: `header`, `nav`, `main`, `article`, `section`
 - Tables for tabular data: `table`, `thead`, `tbody`, `tr`, `th`, `td`
-- Inline **SVG**: a `polyline` draws the GPS track
+- Inline **SVG**: `rect` elements draw a bar chart
 - Forms: `form`, `label`, `input`, `select`, `button`; files need `multipart/form-data`
 - Cask: `Content-Type: text/html`, `@cask.postForm`, `cask.FormFile`, `cask.Redirect`
 - HTML from strings works, but is unsafe (XSS) and unchecked
@@ -485,12 +488,12 @@ section { font-size: 20px; }
 
 # Task
 
-- Check out `v22-html`, start the server, open `http://localhost:8080`
-- Upload a track through the form in the browser
-- Add a page `/boats` with a table of all boats and their total nautical miles
-- Add a form *New boat* (`name`, `kind` as `select`)
+- Start the server (`./mill hochschule.run`), open `http://localhost:8080`
+- Upload a course file through the form in the browser
+- Add a page `/programs` with a table of all programs and their total ECTS
+- Add a form *New program* (`name`, `title`)
 - Check your pages with the W3C validator (validator.w3.org)
-- Bonus: write `escape(s: String): String` and use it for the trip title
+- Bonus: write `escape(s: String): String` and use it for the course title
 
 ---
 
