@@ -402,6 +402,15 @@ $ curl -X POST --data-binary @data/students.csv \
 
 ---
 
+# Postman: the GUI at a Glance
+
+![h:430](assets/pt21-postman.png)
+
+- **Top:** method (`GET`), URL and **Send** – below: tabs **Params**, **Headers**, **Body**
+- **Bottom:** the response – status `200 OK`, time, size and the JSON body (Pretty)
+
+---
+
 # What Can Go Wrong?
 
 - Broken course file (`data/broken/course.json`, `"ects": "six"`) → exception in `read` → **500**
