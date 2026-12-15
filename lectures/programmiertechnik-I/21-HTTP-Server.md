@@ -452,11 +452,11 @@ section { font-size: 20px; }
 
 # Task
 
-- Start the server and try all curl commands of this lecture
-- Add `GET /api/stats/ects-per-semester`
-- Make the upload answer `400` with an error message for broken files
-- Add `GET /api/programs/:id` with a proper `404`
-- Bonus: call the API from your phone (same Wi-Fi, use the computer's IP address)
+- Model a domain of your own choice (a few case classes)
+- Build a server on top of it and implement a REST API for your domain
+- Your API must answer with error messages and status codes `400` and `404`
+- Try out `GET`, `POST` and `PUT` (with curl or Postman)
+- Optional: add `DELETE`
 
 ---
 
