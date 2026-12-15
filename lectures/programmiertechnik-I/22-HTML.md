@@ -320,6 +320,20 @@ section { padding-top: 30px; }
 
 ---
 
+<style scoped>
+section { padding-top: 30px; }
+</style>
+
+# Inspecting the Page in the Browser
+
+![h:360](assets/pt22-devtools.png)
+
+- **Inspect** (right-click or `F12`): the browser shows the page as a **tree** of elements – `header`, `main`, `section`, `footer`
+- `<div>`: a neutral **block** that groups elements (one per line) – `<span>`: a neutral **inline** wrapper for a piece of text
+- `id="courses"`: a **unique name** for one element – CSS will select it later with `#courses`
+
+---
+
 <!-- _class: kapitel -->
 
 ## 4
