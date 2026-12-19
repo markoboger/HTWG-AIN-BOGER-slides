@@ -152,10 +152,10 @@ _footer: ""
 # Scala Guice
 
 - Scala Guice is a wrapper for Google Guice that keeps the nature of it but adds Scala syntax.
-- Import it from sbt
+- Version 7.0.0 natively supports **Scala 3** (using compile-time macros for `TypeLiteral`, so `classOf[...]` is no longer needed).
+- Import it in `build.sbt`:
 ```scala
 libraryDependencies += "net.codingwell" %% "scala-guice" % "7.0.0"
-"
 ```
 
 ---
@@ -171,21 +171,21 @@ import com.google.inject.{AbstractModule, Guice, Inject}
 import net.codingwell.scalaguice.ScalaModule
 
 trait Payment {
- def pay
+  def pay: Unit
 }
 
 class PaymentInCash extends Payment {
- override def pay = println("I am paying with cash")
+  override def pay: Unit = println("I am paying with cash")
 }
 
 class PaymentWithCard extends Payment {
- override def pay = println("Here is my credit card")
+  override def pay: Unit = println("Here is my credit card")
 }
 
-class Order @Inject() (payment: Payment){
- def handleOrder: Unit = {
-   payment.pay
- }
+class Order @Inject() (payment: Payment) {
+  def handleOrder: Unit = {
+    payment.pay
+  }
 }
 ```
 
@@ -199,20 +199,20 @@ pre { font-size: 15px; }
 
 ```scala
 class OrderModule extends AbstractModule with ScalaModule {
- def configure(): Unit = {
-   bind[Payment].to[PaymentWithCard]
- }
+  override def configure(): Unit = {
+    bind[Payment].to[PaymentWithCard]
+  }
 }
 
-import net.codingwell.scalaguice.InjectorExtensions._
+import net.codingwell.scalaguice.InjectorExtensions.*
 
 object OrderServer {
- def main(args: Array[String]) {
-   val injector = Guice.createInjector(new OrderModule())
+  def main(args: Array[String]): Unit = {
+    val injector = Guice.createInjector(new OrderModule())
 
-   val orderService = injector.instance[Order]
-   orderService.handleOrder
- }
+    val orderService = injector.instance[Order]
+    orderService.handleOrder
+  }
 }
 ```
 
@@ -221,26 +221,29 @@ object OrderServer {
 # Guice in Scala 3
 
 <style scoped>
-pre { font-size: 16px; }
+pre { font-size: 15px; }
 </style>
 
-- For Scala 3 the syntax for Google Guice has changed a bit:
+- With `scala-guice` 7.0.0, `ScalaModule` and `InjectorExtensions.*` work natively in Scala 3 — **`classOf[...]` is no longer needed** (unlike early Scala 3 with plain Java Guice):
 ```scala
-//Klasse mit Bindings
-class WizardModule extends AbstractModule  {
- override def configure(): Unit = {
-   bind(classOf[IController]).to(classOf[baseImplementation.Controller])
-   bind(classOf[FileIO])
-      .to(classOf[xmlIO.FileIOXML])
-   bind(classOf[IPlayer])
-     .to(classOf[Player])
- }
+import com.google.inject.{AbstractModule, Guice}
+import net.codingwell.scalaguice.ScalaModule
+import net.codingwell.scalaguice.InjectorExtensions.*
+
+// Module with bindings
+class WizardModule extends AbstractModule with ScalaModule {
+  override def configure(): Unit = {
+    bind[IController].to[baseImplementation.Controller]
+    bind[FileIO].to[xmlIO.FileIOXML]
+    bind[IPlayer].to[Player]
+  }
 }
 
-//Erstellung und verwendung des Injectors in einer Klasse
+// Creating and using the injector
 class Controller() extends IController {
   val injector = Guice.createInjector(new WizardModule)
-  val fileIo = injector.getInstance(classOf[FileIO])
+  val fileIo = injector.instance[FileIO]
+}
 ```
 
 - Place the module with the bindings (here `WizardModule`) next to the file with the `main` method.
